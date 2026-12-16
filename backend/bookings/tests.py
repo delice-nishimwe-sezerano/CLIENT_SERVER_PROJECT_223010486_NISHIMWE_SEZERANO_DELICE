@@ -72,6 +72,15 @@ class BookingAPITests(TestCase):
         r = guest.post("/api/bookings/", self.data, format="json")
         self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_guest_cannot_manage_rooms(self):
+        guest, _ = make_client('guest')
+        r = guest.post(
+            "/api/rooms/",
+            {"name": "Guest Room", "capacity": 4},
+            format="json",
+        )
+        self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
+
     def test_staff_cannot_delete_other_users_booking(self):
         b = self.make_booking()
         r = self.client.delete(f"/api/bookings/{b.id}/")
@@ -82,9 +91,30 @@ class BookingAPITests(TestCase):
         r = self.client.delete(f"/api/bookings/{b.id}/")
         self.assertEqual(r.status_code, status.HTTP_204_NO_CONTENT)
 
-    def test_staff_cannot_create_room_but_admin_can(self):
-        body = {"name": "New Room", "capacity": 6}
-        self.assertEqual(self.client.post("/api/rooms/", body, format="json").status_code, 403)
+    def test_staff_can_create_update_and_delete_room(self):
+        body = {"name": "Staff Room", "capacity": 6}
+        created = self.client.post("/api/rooms/", body, format="json")
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+
+        room_id = created.data["id"]
+        updated = self.client.patch(
+            f"/api/rooms/{room_id}/",
+            {"name": "Updated Staff Room", "capacity": 8},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, status.HTTP_200_OK)
+        self.assertEqual(updated.data["name"], "Updated Staff Room")
+
+        deleted = self.client.delete(f"/api/rooms/{room_id}/")
+        self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_staff_cannot_delete_room_with_booking_history(self):
+        self.make_booking()
+        r = self.client.delete(f"/api/rooms/{self.room.id}/")
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_admin_can_create_room(self):
+        body = {"name": "Admin Room", "capacity": 6}
         admin, _ = make_client('admin')
         self.assertEqual(admin.post("/api/rooms/", body, format="json").status_code, 201)
 

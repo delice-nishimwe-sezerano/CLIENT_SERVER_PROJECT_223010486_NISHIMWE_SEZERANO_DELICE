@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import Room, Booking
-from .permissions import IsAdminRole, IsOwnerOrAdmin, IsStaff
+from .permissions import IsOwnerOrAdmin, IsStaff
 from .serializers import RoomSerializer, BookingSerializer
 
 
@@ -43,8 +43,7 @@ class MeView(APIView):
 
 # ==================================================
 # ROOM LIST AND CREATE
-# GET: Staff and Admin
-# POST: Admin only
+# Staff and Admin
 # ==================================================
 
 class RoomListCreateView(generics.ListCreateAPIView):
@@ -52,30 +51,19 @@ class RoomListCreateView(generics.ListCreateAPIView):
     queryset = Room.objects.all().order_by('name')
     serializer_class = RoomSerializer
     pagination_class = StandardResultsSetPagination
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdminRole()]
-
-        return [IsStaff()]
+    permission_classes = [IsStaff]
 
 
 # ==================================================
 # ROOM DETAIL, UPDATE AND DELETE
-# GET: Staff and Admin
-# PUT/PATCH/DELETE: Admin only
+# Staff and Admin
 # ==================================================
 
 class RoomDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     queryset = Room.objects.all()
     serializer_class = RoomSerializer
-
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH', 'DELETE'):
-            return [IsAdminRole()]
-
-        return [IsStaff()]
+    permission_classes = [IsStaff]
 
     def destroy(self, request, *args, **kwargs):
         room = self.get_object()
