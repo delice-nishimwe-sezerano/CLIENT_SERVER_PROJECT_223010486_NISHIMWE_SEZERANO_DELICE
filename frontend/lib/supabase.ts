@@ -1,5 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
-import { LAST_ACTIVITY_KEY, SESSION_EXPIRED_KEY } from "./session";
+import {
+  LAST_ACTIVITY_KEY,
+  PASSWORD_RECOVERY_KEY,
+  SESSION_EXPIRED_KEY,
+} from "./session";
 
 const AUTH_STORAGE_PREFIX = "meeting-room-booking-auth-";
 const TAB_ID_KEY = "meeting-room-booking-tab-id";
@@ -25,6 +29,7 @@ function getAuthOptions() {
       }
     }
     window.sessionStorage.removeItem(LAST_ACTIVITY_KEY);
+    window.sessionStorage.removeItem(PASSWORD_RECOVERY_KEY);
     window.sessionStorage.removeItem(SESSION_EXPIRED_KEY);
     tabId = null;
   }
@@ -47,3 +52,9 @@ export const supabase = createClient(
     auth: getAuthOptions(),
   }
 );
+
+supabase.auth.onAuthStateChange((event) => {
+  if (event === "PASSWORD_RECOVERY") {
+    window.sessionStorage.setItem(PASSWORD_RECOVERY_KEY, "true");
+  }
+});

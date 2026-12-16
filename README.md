@@ -19,6 +19,9 @@ the backend environment.
 - Each browser tab has its own sign-in session. Opening a protected link in a
   new tab requires signing in again. A session is signed out after one minute
   without mouse, keyboard, touch, or scrolling activity.
+- Non-admin accounts must verify their email before using the system. The
+  administrator email remains exempt. Users and the administrator can request
+  a password reset from the login page.
 - `n.delice5+staff2@gmail.com` is the sole administrator by default. The API
   derives this role from the email claim in the verified Supabase token; the
   frontend does not grant administrative access. If the designated
@@ -53,9 +56,15 @@ the backend environment.
    `6543` is recommended for hosted Django servers that may use IPv4-only
    networking. Use the database password, not the Supabase account password.
    URL-encode special characters in the password.
-3. Set `SUPABASE_URL` to the project URL and replace `SECRET_KEY` with a
-   randomly generated value.
-4. Install dependencies, apply Django migrations, and start the API:
+3. Set `SUPABASE_URL` to the project URL, set `SUPABASE_ANON_KEY` to the
+   project's publishable/anon key, and replace `SECRET_KEY` with a randomly
+   generated value.
+4. In Supabase **Authentication > Providers > Email**, enable email
+   confirmations. Add the frontend callback URL ending in `/reset-password`
+   to **Authentication > URL Configuration > Redirect URLs** for both local
+   development and production. Keep the Supabase SMTP/email delivery settings
+   configured so confirmation and reset messages can reach users.
+5. Install dependencies, apply Django migrations, and start the API:
 
    ```powershell
    cd backend

@@ -1,14 +1,19 @@
 from datetime import datetime, timedelta, timezone as dt_tz
 from types import SimpleNamespace
 from uuid import uuid4
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.test import APIClient, APIRequestFactory
 
-from .authentication import SupabaseJWTAuthentication, SupabaseUser
+from .authentication import (
+    SupabaseJWTAuthentication,
+    SupabaseUser,
+    _require_confirmed_email,
+)
 from .models import BookingSettings, Room, Booking
 from .services import expire_unpaid_bookings
 
@@ -45,8 +50,10 @@ class BookingAPITests(TestCase):
 
     @patch("bookings.authentication.jwt.decode")
     @patch("bookings.authentication._jwks_client")
+    @patch("bookings.authentication._require_confirmed_email")
     def test_only_configured_email_receives_admin_role(
         self,
+        require_confirmed_email,
         jwks_client,
         decode_token,
     ):
@@ -64,6 +71,7 @@ class BookingAPITests(TestCase):
         )
         user, _ = SupabaseJWTAuthentication().authenticate(request)
         self.assertEqual(user.role, "admin")
+        require_confirmed_email.assert_not_called()
 
         decode_token.return_value = {
             "sub": str(uuid4()),
@@ -72,6 +80,48 @@ class BookingAPITests(TestCase):
         }
         user, _ = SupabaseJWTAuthentication().authenticate(request)
         self.assertEqual(user.role, "staff")
+        require_confirmed_email.assert_called_once_with(
+            "signed-test-token",
+            "someone@example.com",
+        )
+
+    @override_settings(
+        SUPABASE_URL="https://project.supabase.co",
+        SUPABASE_ANON_KEY="publishable-key",
+    )
+    @patch("bookings.authentication.urlopen")
+    def test_confirmed_email_is_checked_with_supabase_auth(self, open_url):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = (
+            b'{"email":"user@example.com","email_confirmed_at":"2026-01-01T00:00:00Z"}'
+        )
+        open_url.return_value = response
+
+        _require_confirmed_email("user-access-token", "user@example.com")
+
+        request = open_url.call_args.args[0]
+        self.assertEqual(
+            request.full_url,
+            "https://project.supabase.co/auth/v1/user",
+        )
+
+    @override_settings(
+        SUPABASE_URL="https://project.supabase.co",
+        SUPABASE_ANON_KEY="publishable-key",
+    )
+    @patch("bookings.authentication.urlopen")
+    def test_unconfirmed_email_is_rejected(self, open_url):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = (
+            b'{"email":"user@example.com","email_confirmed_at":null}'
+        )
+        open_url.return_value = response
+
+        with self.assertRaisesMessage(
+            AuthenticationFailed,
+            "Please verify your email address before signing in.",
+        ):
+            _require_confirmed_email("user-access-token", "user@example.com")
 
     # success
     def test_successful_booking_uses_token_user(self):

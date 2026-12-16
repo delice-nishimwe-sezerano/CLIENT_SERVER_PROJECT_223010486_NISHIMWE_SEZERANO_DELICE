@@ -3,7 +3,9 @@
 
 import { Suspense, useState, type FormEvent } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { hasConfirmedEmail, isAdminEmail } from "@/lib/auth-constants";
 import { supabase } from "@/lib/supabase";
 import { SESSION_EXPIRED_KEY } from "@/lib/session";
 
@@ -19,6 +21,7 @@ function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const sessionExpired = searchParams.get("reason") === "idle";
+  const passwordReset = searchParams.get("reset") === "success";
 
   // Login states
   const [email, setEmail] = useState("");
@@ -55,12 +58,31 @@ function LoginContent() {
       });
 
       if (error) {
-        setLoginError(error.message);
+        setLoginError(
+          error.code === "email_not_confirmed"
+            ? "Please verify your email address before signing in."
+            : error.message
+        );
         return;
       }
 
       if (!data.session) {
         setLoginError("Login failed. Please try again.");
+        return;
+      }
+
+      if (
+        !isAdminEmail(data.user.email)
+        && !hasConfirmedEmail(data.user)
+      ) {
+        const { error: signOutError } = await supabase.auth.signOut({
+          scope: "local",
+        });
+        setLoginError(
+          signOutError
+            ? "Please verify your email before signing in. We could not end this session automatically; contact the administrator."
+            : "Please verify your email address before signing in."
+        );
         return;
       }
 
@@ -121,6 +143,9 @@ function LoginContent() {
         return;
       }
 
+      const needsEmailConfirmation =
+        !isAdminEmail(cleanEmail) && !hasConfirmedEmail(data.user);
+
       // Important: Do not leave the new user logged in.
       if (data.session) {
         const { error: signOutError } = await supabase.auth.signOut({
@@ -142,9 +167,9 @@ function LoginContent() {
       setShowSignup(false);
 
       setNotice(
-        data.session
-          ? "Account created successfully! Please enter your password and log in."
-          : "Account created successfully! Check your email to confirm your account, then log in."
+        needsEmailConfirmation || !data.session
+          ? "Account created. Check your email and confirm the address before logging in."
+          : "Account created successfully! Please enter your password and log in."
       );
 
       // Clear signup fields
@@ -243,6 +268,12 @@ function LoginContent() {
               </div>
             )}
 
+            {passwordReset && (
+              <div role="status" className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+                Your password has been reset. Please sign in with your new password.
+              </div>
+            )}
+
             {loginError && (
               <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
                 {loginError}
@@ -267,9 +298,17 @@ function LoginContent() {
               </div>
 
               <div>
-                <label htmlFor="login-password" className="mb-2 block text-sm font-semibold text-[#49362b]">
-                  Password
-                </label>
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <label htmlFor="login-password" className="block text-sm font-semibold text-[#49362b]">
+                    Password
+                  </label>
+                  <Link
+                    href="/forgot-password"
+                    className="text-sm font-semibold text-[#6f4e3d] hover:text-[#4a3023] hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
                 <input
                   id="login-password"
                   type="password"

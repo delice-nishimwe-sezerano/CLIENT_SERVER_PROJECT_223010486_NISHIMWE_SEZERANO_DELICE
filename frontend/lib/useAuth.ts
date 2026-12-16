@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { isAdminEmail } from "./auth-constants";
 import { supabase } from "./supabase";
 import { SESSION_EXPIRED_KEY } from "./session";
-
-const ADMIN_EMAIL = "n.delice5+staff2@gmail.com";
 
 export function useRequireAuth() {
   const router = useRouter();
@@ -27,7 +26,7 @@ export function useRequireAuth() {
         const userEmail = data.session.user.email ?? "";
         setEmail(userEmail);
         setUserId(data.session.user.id);
-        setIsAdmin(userEmail.toLowerCase() === ADMIN_EMAIL);
+        setIsAdmin(isAdminEmail(userEmail));
         setReady(true);
       }
     });

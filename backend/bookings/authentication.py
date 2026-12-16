@@ -1,4 +1,7 @@
+import json
 from functools import lru_cache
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 from uuid import UUID
 
 import jwt
@@ -21,6 +24,40 @@ class SupabaseUser:
 @lru_cache(maxsize=1)
 def _jwks_client():
     return PyJWKClient(f'{settings.SUPABASE_URL}/auth/v1/.well-known/jwks.json')
+
+
+def _require_confirmed_email(token, email):
+    api_key = settings.SUPABASE_ANON_KEY
+    if not api_key:
+        raise AuthenticationFailed(
+            'Email verification is not configured on the server.'
+        )
+
+    request = Request(
+        f'{settings.SUPABASE_URL}/auth/v1/user',
+        headers={
+            'Accept': 'application/json',
+            'apikey': api_key,
+            'Authorization': f'Bearer {token}',
+        },
+    )
+    try:
+        with urlopen(request, timeout=5) as response:
+            user = json.loads(response.read())
+    except (OSError, URLError, ValueError) as error:
+        raise AuthenticationFailed(
+            'Could not verify the email address. Please try again.'
+        ) from error
+
+    confirmed_email = user.get('email') if isinstance(user, dict) else None
+    if (
+        not isinstance(confirmed_email, str)
+        or confirmed_email.casefold() != email.casefold()
+        or not (user.get('email_confirmed_at') or user.get('confirmed_at'))
+    ):
+        raise AuthenticationFailed(
+            'Please verify your email address before signing in.'
+        )
 
 
 class SupabaseJWTAuthentication(BaseAuthentication):
@@ -46,11 +83,13 @@ class SupabaseJWTAuthentication(BaseAuthentication):
             raise AuthenticationFailed('Invalid or expired token.')
 
         email = payload.get('email')
-        role = (
-            'admin'
-            if email and email.casefold() == settings.ADMIN_EMAIL.casefold()
-            else 'staff'
-        )
+        if not isinstance(email, str) or not email.strip():
+            raise AuthenticationFailed('A valid email address is required.')
+
+        is_admin = email.casefold() == settings.ADMIN_EMAIL.casefold()
+        if not is_admin:
+            _require_confirmed_email(token, email)
+        role = 'admin' if is_admin else 'staff'
 
         return (SupabaseUser(user_id, email, role), token)
 
