@@ -4,12 +4,17 @@ from . import views
 
 
 urlpatterns = [
-
     # Room endpoints
     path(
         'rooms/',
         views.RoomListCreateView.as_view(),
         name='room-list-create'
+    ),
+
+    path(
+        'rooms/availability/',
+        views.RoomAvailabilityView.as_view(),
+        name='room-availability'
     ),
 
     path(
@@ -38,5 +43,10 @@ urlpatterns = [
         name='room-utilisation-analytics'
     ),
 
-    path('me/', views.MeView.as_view(), name='me'),
+    # Current user endpoint
+    path(
+        'me/',
+        views.MeView.as_view(),
+        name='me'
+    ),
 ]
