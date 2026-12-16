@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
@@ -166,110 +167,115 @@ export default function LoginPage() {
   // USER INTERFACE
   // =========================
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[#f8f5f1] px-4 py-10">
-
-      {/* LOGIN CARD */}
-      <div className="w-full max-w-md rounded-3xl border border-[#e7ddd4] bg-white p-8 shadow-[0_20px_60px_rgba(74,45,32,0.12)]">
-
-        <div className="mb-8 text-center">
-
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-[#6f4e3d] text-2xl font-bold text-white">
-            MR
+    <main className="min-h-screen bg-[#f3eee8] px-3 py-4 sm:px-6 sm:py-6 lg:grid lg:place-items-center">
+      <div className="mx-auto grid w-full max-w-6xl overflow-hidden rounded-[2rem] border border-[#e7ddd4] bg-white shadow-[0_24px_80px_rgba(74,45,32,0.16)] lg:min-h-[680px] lg:grid-cols-[1.05fr_.95fr]">
+        <section className="relative isolate min-h-[300px] overflow-hidden bg-[#2d2019] sm:min-h-[360px] lg:min-h-full">
+          <Image
+            src="/meeting-room.jpg"
+            alt="Bright modern meeting room with a large conference table and comfortable chairs"
+            fill
+            priority
+            sizes="(max-width: 1024px) 100vw, 55vw"
+            className="object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#211610]/90 via-[#211610]/25 to-[#211610]/15" />
+          <div className="relative flex min-h-[300px] flex-col justify-between p-6 text-white sm:min-h-[360px] sm:p-9 lg:min-h-[680px] lg:p-12">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 text-sm font-bold ring-1 ring-white/25 backdrop-blur">MR</span>
+              <span className="text-sm font-semibold tracking-wide text-white/95">Meeting Room Booking</span>
+            </div>
+            <div className="max-w-lg pb-2">
+              <span className="mb-4 inline-flex rounded-full border border-white/30 bg-white/10 px-3 py-1.5 text-xs font-semibold tracking-wide text-white backdrop-blur">
+                SPACE FOR GREAT IDEAS
+              </span>
+              <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+                Make room for better meetings.
+              </h1>
+              <p className="mt-4 max-w-md text-sm leading-6 text-white/80 sm:text-base">
+                Find the right space, bring your team together, and make every
+                conversation count.
+              </p>
+            </div>
           </div>
+        </section>
 
-          <h1 className="text-3xl font-bold text-slate-800">
-            Welcome Back
-          </h1>
+        <section className="flex items-center justify-center px-6 py-10 sm:px-10 lg:px-14">
+          <div className="w-full max-w-md">
+            <div className="mb-8">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#9a6a48]">Welcome back</p>
+              <h2 className="mt-2 text-3xl font-bold tracking-tight text-[#2d2019]">Sign in to your account</h2>
+              <p className="mt-2 text-sm leading-6 text-[#806f67]">
+                Log in to manage your room bookings and upcoming meetings.
+              </p>
+            </div>
 
-          <p className="mt-2 text-sm text-slate-500">
-            Meeting Room Booking System
-          </p>
+            {notice && (
+              <div role="status" className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+                <p className="font-semibold">Account created successfully</p>
+                <p className="mt-1">{notice}</p>
+              </div>
+            )}
 
-          <p className="mt-1 text-sm text-slate-500">
-            Log in to manage your room bookings.
-          </p>
+            {loginError && (
+              <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                {loginError}
+              </div>
+            )}
 
-        </div>
+            <form onSubmit={handleLogin} className="space-y-5">
+              <div>
+                <label htmlFor="login-email" className="mb-2 block text-sm font-semibold text-[#49362b]">
+                  Email address
+                </label>
+                <input
+                  id="login-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-xl border border-[#d8cbbb] bg-white px-4 py-3.5 text-[#2d2019] placeholder:text-[#aa9c91] outline-none transition focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
+                />
+              </div>
 
-        {/* SUCCESS MESSAGE AFTER SIGNUP */}
-        {notice && (
-          <div className="mb-5 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800">
-            <p className="font-semibold">
-              ✓ Account Created Successfully!
-            </p>
-            <p className="mt-1">{notice}</p>
+              <div>
+                <label htmlFor="login-password" className="mb-2 block text-sm font-semibold text-[#49362b]">
+                  Password
+                </label>
+                <input
+                  id="login-password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-xl border border-[#d8cbbb] bg-white px-4 py-3.5 text-[#2d2019] placeholder:text-[#aa9c91] outline-none transition focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loginLoading}
+                className="w-full rounded-xl bg-[#6f4e3d] px-4 py-3.5 font-semibold text-white shadow-[0_8px_20px_rgba(111,78,61,0.18)] transition hover:-translate-y-0.5 hover:bg-[#4a3023] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {loginLoading ? "Logging in..." : "Log in"}
+              </button>
+            </form>
+
+            <div className="mt-8 border-t border-[#eee6df] pt-6 text-center">
+              <p className="text-sm text-[#806f67]">New to Meeting Room Booking?</p>
+              <button
+                type="button"
+                onClick={openSignup}
+                className="mt-2 font-semibold text-[#6f4e3d] hover:text-[#4a3023] hover:underline"
+              >
+                Create an account
+              </button>
+            </div>
           </div>
-        )}
-
-        {/* LOGIN ERROR */}
-        {loginError && (
-          <div className="mb-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-            {loginError}
-          </div>
-        )}
-
-        {/* LOGIN FORM */}
-        <form onSubmit={handleLogin} className="space-y-5">
-
-          <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-700">
-              Email Address
-            </label>
-
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              placeholder="Enter your email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none transition focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
-            />
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-700">
-              Password
-            </label>
-
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none transition focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loginLoading}
-            className="w-full rounded-xl bg-[#6f4e3d] p-3 font-semibold text-white transition hover:bg-[#4a3023] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {loginLoading ? "Logging in..." : "Log In"}
-          </button>
-
-        </form>
-
-        {/* SIGNUP LINK */}
-        <div className="mt-7 border-t border-slate-200 pt-6 text-center">
-
-          <p className="text-sm text-slate-600">
-            Don't have an account?
-          </p>
-
-          <button
-            type="button"
-            onClick={openSignup}
-            className="mt-2 font-semibold text-[#6f4e3d] hover:text-[#4a3023] hover:underline"
-          >
-            Create an Account
-          </button>
-
-        </div>
-
+        </section>
       </div>
 
       {/* =========================
