@@ -16,6 +16,9 @@ the backend environment.
 
 - Every authenticated account can view room availability, create bookings, and
   view only its own booking/payment details.
+- Each browser tab has its own sign-in session. Opening a protected link in a
+  new tab requires signing in again. A session is signed out after one minute
+  without mouse, keyboard, touch, or scrolling activity.
 - `n.delice5+staff2@gmail.com` is the sole administrator by default. The API
   derives this role from the email claim in the verified Supabase token; the
   frontend does not grant administrative access. If the designated

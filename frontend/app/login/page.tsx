@@ -1,13 +1,24 @@
 
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { SESSION_EXPIRED_KEY } from "@/lib/session";
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<p className="p-6">Loading sign-in...</p>}>
+      <LoginContent />
+    </Suspense>
+  );
+}
+
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const sessionExpired = searchParams.get("reason") === "idle";
 
   // Login states
   const [email, setEmail] = useState("");
@@ -52,6 +63,8 @@ export default function LoginPage() {
         setLoginError("Login failed. Please try again.");
         return;
       }
+
+      window.sessionStorage.removeItem(SESSION_EXPIRED_KEY);
 
       // Login successful: go to rooms
       router.replace("/rooms");
@@ -110,7 +123,9 @@ export default function LoginPage() {
 
       // Important: Do not leave the new user logged in.
       if (data.session) {
-        const { error: signOutError } = await supabase.auth.signOut();
+        const { error: signOutError } = await supabase.auth.signOut({
+          scope: "local",
+        });
 
         if (signOutError) {
           setSignupError(
@@ -151,6 +166,7 @@ export default function LoginPage() {
   function openSignup() {
     setSignupError("");
     setNotice("");
+    if (sessionExpired) router.replace("/login");
     setShowSignup(true);
   }
 
@@ -211,8 +227,19 @@ export default function LoginPage() {
 
             {notice && (
               <div role="status" className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
-                <p className="font-semibold">Account created successfully</p>
+                <p className="font-semibold">
+                  Account created successfully
+                </p>
                 <p className="mt-1">{notice}</p>
+              </div>
+            )}
+
+            {sessionExpired && (
+              <div role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                <p className="font-semibold">Session expired</p>
+                <p className="mt-1">
+                  You were signed out after one minute of inactivity. Please log in again.
+                </p>
               </div>
             )}
 

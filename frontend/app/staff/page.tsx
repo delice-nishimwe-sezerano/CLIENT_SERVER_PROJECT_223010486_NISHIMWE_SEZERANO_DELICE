@@ -4,6 +4,7 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { SESSION_EXPIRED_KEY } from "@/lib/session";
 
 // Django API
 const API_URL = (
@@ -208,6 +209,11 @@ export default function StaffPage() {
     let mounted = true;
 
     async function verifySession(session: { access_token: string; user: { email?: string } } | null) {
+      if (window.sessionStorage.getItem(SESSION_EXPIRED_KEY) === "true") {
+        router.replace("/login?reason=idle");
+        return;
+      }
+
       if (!session) {
         router.replace("/login");
         return;
