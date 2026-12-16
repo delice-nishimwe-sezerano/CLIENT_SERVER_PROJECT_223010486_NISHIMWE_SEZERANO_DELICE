@@ -21,12 +21,24 @@ type Page = {
   results: Room[];
 };
 
+type AvailabilityRoom = {
+  room_id: number;
+  status_now: "AVAILABLE" | "BOOKED";
+};
+
+type AvailabilityPage = {
+  rooms: AvailabilityRoom[];
+};
+
 export default function RoomsPage() {
   const { ready, email } = useRequireAuth();
 
   // DATA
   const [data, setData] = useState<Page | null>(null);
   const [page, setPage] = useState(1);
+  const [roomStatuses, setRoomStatuses] = useState<
+    Record<number, "AVAILABLE" | "BOOKED">
+  >({});
 
   // LOADING AND MESSAGES
   const [loading, setLoading] = useState(true);
@@ -50,8 +62,31 @@ export default function RoomsPage() {
     setError("");
 
     try {
-      const result = (await api(`/rooms/?page=${targetPage}`)) as Page;
-      setData(result);
+      const today = new Date();
+      const date = [
+        today.getFullYear(),
+        String(today.getMonth() + 1).padStart(2, "0"),
+        String(today.getDate()).padStart(2, "0"),
+      ].join("-");
+
+      const [roomsResult, availabilityResult] = await Promise.all([
+        api(`/rooms/?page=${targetPage}`),
+        api(
+          `/rooms/availability/?start_date=${date}&end_date=${date}`
+        ),
+      ]);
+
+      setData(roomsResult as Page);
+
+      const availability = availabilityResult as AvailabilityPage;
+      setRoomStatuses(
+        Object.fromEntries(
+          availability.rooms.map((room) => [
+            room.room_id,
+            room.status_now,
+          ])
+        )
+      );
     } catch (e) {
       setError(formatError(e));
     } finally {
@@ -464,13 +499,14 @@ export default function RoomsPage() {
 
             <div className="overflow-x-auto">
 
-              <table className="w-full min-w-[650px] text-left">
+              <table className="w-full min-w-[800px] text-left">
 
                 <thead className="bg-slate-50 text-sm text-gray-600">
                   <tr>
                     <th className="p-4">Room ID</th>
                     <th className="p-4">Room Name</th>
                     <th className="p-4">Capacity</th>
+                    <th className="p-4">Status</th>
                     <th className="p-4">Booking</th>
                     <th className="p-4 text-right">Actions</th>
                   </tr>
@@ -498,12 +534,34 @@ export default function RoomsPage() {
                       </td>
 
                       <td className="p-4">
-                        <Link
-                          href={`/bookings/new?room=${room.id}`}
-                          className="inline-block rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-                        >
-                          Book
-                        </Link>
+                        {roomStatuses[room.id] === "BOOKED" ? (
+                          <span className="inline-flex rounded-full bg-red-100 px-3 py-1 text-sm font-semibold text-red-700">
+                            Taken
+                          </span>
+                        ) : (
+                          <span className="inline-flex rounded-full bg-green-100 px-3 py-1 text-sm font-semibold text-green-700">
+                            Available
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="p-4">
+                        {roomStatuses[room.id] === "BOOKED" ? (
+                          <button
+                            type="button"
+                            disabled
+                            className="inline-block rounded-lg bg-gray-200 px-3 py-2 text-sm font-semibold text-gray-500"
+                          >
+                            Already Taken
+                          </button>
+                        ) : (
+                          <Link
+                            href={`/bookings/new?room=${room.id}`}
+                            className="inline-block rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                          >
+                            Book
+                          </Link>
+                        )}
                       </td>
 
                       <td className="p-4">

@@ -95,6 +95,29 @@ class BookingAPITests(TestCase):
         self.assertEqual(r.data["count"], 13)
         self.assertEqual(len(r.data["results"]), 10)
 
+    def test_room_availability_reports_current_booking(self):
+        now = timezone.now()
+        Booking.objects.create(
+            room=self.room,
+            user_id=self.user.id,
+            start_time=now - timedelta(minutes=30),
+            end_time=now + timedelta(minutes=30),
+            attendees=5,
+        )
+
+        day = timezone.localtime(now).date().isoformat()
+        r = self.client.get(
+            f"/api/rooms/availability/?start_date={day}&end_date={day}"
+        )
+
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        room = next(
+            item for item in r.data["rooms"]
+            if item["room_id"] == self.room.id
+        )
+        self.assertEqual(room["status_now"], "BOOKED")
+        self.assertIsNotNone(room["current_booking"])
+
     # analytics
     def test_analytics_utilisation(self):
         start = datetime(2026, 12, 1, 10, 0, tzinfo=dt_tz.utc)
