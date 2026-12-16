@@ -1,13 +1,16 @@
 from datetime import datetime, timedelta, timezone as dt_tz
+from types import SimpleNamespace
 from uuid import uuid4
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APIRequestFactory
 
-from .authentication import SupabaseUser
-from .models import Room, Booking
+from .authentication import SupabaseJWTAuthentication, SupabaseUser
+from .models import BookingSettings, Room, Booking
+from .services import expire_unpaid_bookings
 
 
 def make_client(role='staff', user_id=None):
@@ -21,7 +24,11 @@ class BookingAPITests(TestCase):
 
     def setUp(self):
         self.client, self.user = make_client('staff')
-        self.room = Room.objects.create(name="Test Meeting Room", capacity=10)
+        self.room = Room.objects.create(
+            name="Test Meeting Room",
+            capacity=10,
+            hourly_rate=10000,
+        )
         self.start = timezone.now() + timedelta(days=5)
         self.end = self.start + timedelta(hours=1)
         self.data = {
@@ -35,6 +42,36 @@ class BookingAPITests(TestCase):
         return Booking.objects.create(
             room=self.room, user_id=user_id or uuid4(),
             start_time=self.start, end_time=self.end, attendees=5)
+
+    @patch("bookings.authentication.jwt.decode")
+    @patch("bookings.authentication._jwks_client")
+    def test_only_configured_email_receives_admin_role(
+        self,
+        jwks_client,
+        decode_token,
+    ):
+        jwks_client.return_value.get_signing_key_from_jwt.return_value = (
+            SimpleNamespace(key="test-key")
+        )
+        decode_token.return_value = {
+            "sub": str(uuid4()),
+            "email": "N.Delice5+staff2@gmail.com",
+            "app_metadata": {"role": "staff"},
+        }
+        request = APIRequestFactory().get(
+            "/api/me/",
+            HTTP_AUTHORIZATION="Bearer signed-test-token",
+        )
+        user, _ = SupabaseJWTAuthentication().authenticate(request)
+        self.assertEqual(user.role, "admin")
+
+        decode_token.return_value = {
+            "sub": str(uuid4()),
+            "email": "someone@example.com",
+            "app_metadata": {"role": "admin"},
+        }
+        user, _ = SupabaseJWTAuthentication().authenticate(request)
+        self.assertEqual(user.role, "staff")
 
     # success
     def test_successful_booking_uses_token_user(self):
@@ -81,42 +118,256 @@ class BookingAPITests(TestCase):
         )
         self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_staff_can_view_rooms_but_cannot_manage_them(self):
+        response = self.client.get("/api/rooms/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        created = self.client.post(
+            "/api/rooms/",
+            {"name": "Staff Room", "capacity": 4, "hourly_rate": 5000},
+            format="json",
+        )
+        self.assertEqual(created.status_code, status.HTTP_403_FORBIDDEN)
+
+        updated = self.client.patch(
+            f"/api/rooms/{self.room.id}/",
+            {"name": "Changed Room"},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, status.HTTP_403_FORBIDDEN)
+
+        deleted = self.client.delete(f"/api/rooms/{self.room.id}/")
+        self.assertEqual(deleted.status_code, status.HTTP_403_FORBIDDEN)
+
     def test_staff_cannot_delete_other_users_booking(self):
         b = self.make_booking()
         r = self.client.delete(f"/api/bookings/{b.id}/")
-        self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_owner_can_delete_own_booking(self):
         b = self.make_booking(user_id=self.user.id)
         r = self.client.delete(f"/api/bookings/{b.id}/")
         self.assertEqual(r.status_code, status.HTTP_204_NO_CONTENT)
 
-    def test_staff_can_create_update_and_delete_room(self):
-        body = {"name": "Staff Room", "capacity": 6}
-        created = self.client.post("/api/rooms/", body, format="json")
+    def test_admin_can_create_update_and_delete_room(self):
+        admin, _ = make_client('admin')
+        body = {
+            "name": "Admin Room",
+            "capacity": 6,
+            "hourly_rate": 12000,
+        }
+        created = admin.post("/api/rooms/", body, format="json")
         self.assertEqual(created.status_code, status.HTTP_201_CREATED)
 
         room_id = created.data["id"]
-        updated = self.client.patch(
+        updated = admin.patch(
             f"/api/rooms/{room_id}/",
-            {"name": "Updated Staff Room", "capacity": 8},
+            {"name": "Updated Admin Room", "capacity": 8, "hourly_rate": 15000},
             format="json",
         )
         self.assertEqual(updated.status_code, status.HTTP_200_OK)
-        self.assertEqual(updated.data["name"], "Updated Staff Room")
+        self.assertEqual(updated.data["name"], "Updated Admin Room")
+        self.assertEqual(updated.data["hourly_rate"], 15000)
 
-        deleted = self.client.delete(f"/api/rooms/{room_id}/")
+        deleted = admin.delete(f"/api/rooms/{room_id}/")
         self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
 
     def test_staff_cannot_delete_room_with_booking_history(self):
         self.make_booking()
-        r = self.client.delete(f"/api/rooms/{self.room.id}/")
+        admin, _ = make_client('admin')
+        r = admin.delete(f"/api/rooms/{self.room.id}/")
         self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_admin_can_create_room(self):
         body = {"name": "Admin Room", "capacity": 6}
         admin, _ = make_client('admin')
+        body["hourly_rate"] = 9000
         self.assertEqual(admin.post("/api/rooms/", body, format="json").status_code, 201)
+
+    def test_user_sees_only_own_bookings_and_admin_sees_all(self):
+        own_booking = self.make_booking(user_id=self.user.id)
+        self.make_booking()
+
+        user_response = self.client.get("/api/bookings/")
+        self.assertEqual(user_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(user_response.data["count"], 1)
+        self.assertEqual(user_response.data["results"][0]["id"], own_booking.id)
+
+        admin, _ = make_client("admin")
+        admin_response = admin.get("/api/bookings/")
+        self.assertEqual(admin_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(admin_response.data["count"], 2)
+
+    def test_user_cannot_view_another_users_booking(self):
+        booking = self.make_booking()
+        response = self.client.get(f"/api/bookings/{booking.id}/")
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_cancelled_booking_cannot_be_updated(self):
+        booking = self.make_booking(user_id=self.user.id)
+        booking.status = Booking.ReservationStatus.CANCELLED
+        booking.save(update_fields=["status"])
+
+        response = self.client.patch(
+            f"/api/bookings/{booking.id}/",
+            {"attendees": 4},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_booking_uses_room_rate_and_returns_payment_deadline(self):
+        response = self.client.post("/api/bookings/", self.data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["amount_due"], 10000)
+        self.assertEqual(response.data["payment_status"], "PENDING")
+        self.assertEqual(response.data["status"], "CONFIRMED")
+        self.assertIsNotNone(response.data["payment_due_at"])
+        self.assertEqual(response.data["user_email"], self.user.email)
+
+    def test_existing_booking_amount_is_not_changed_by_later_room_price_updates(self):
+        created = self.client.post("/api/bookings/", self.data, format="json")
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+
+        self.room.hourly_rate = 20000
+        self.room.save(update_fields=["hourly_rate"])
+
+        updated = self.client.patch(
+            f"/api/bookings/{created.data['id']}/",
+            {"attendees": 4},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, status.HTTP_200_OK)
+        self.assertEqual(updated.data["amount_due"], 10000)
+
+    def test_short_notice_booking_requires_transaction_reference(self):
+        short_start = timezone.now() + timedelta(days=2)
+        body = {
+            **self.data,
+            "start_time": short_start.isoformat(),
+            "end_time": (short_start + timedelta(hours=1)).isoformat(),
+        }
+        response = self.client.post("/api/bookings/", body, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("initial_payment_reference", response.data)
+
+    def test_short_notice_booking_records_reported_payment_reference(self):
+        short_start = timezone.now() + timedelta(days=2)
+        body = {
+            **self.data,
+            "start_time": short_start.isoformat(),
+            "end_time": (short_start + timedelta(hours=1)).isoformat(),
+            "initial_payment_reference": "MOMO-123",
+        }
+        response = self.client.post("/api/bookings/", body, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["payment_status"], "REPORTED")
+        self.assertEqual(response.data["payment_reference"], "MOMO-123")
+
+    def test_payment_report_can_be_confirmed_by_admin(self):
+        response = self.client.post("/api/bookings/", self.data, format="json")
+        booking_id = response.data["id"]
+        report = self.client.post(
+            f"/api/bookings/{booking_id}/payment-report/",
+            {"payment_reference": "MOMO-456"},
+            format="json",
+        )
+        self.assertEqual(report.status_code, status.HTTP_200_OK)
+        self.assertEqual(report.data["payment_status"], "REPORTED")
+
+        admin, _ = make_client("admin")
+        reviewed = admin.post(
+            f"/api/bookings/{booking_id}/payment-review/",
+            {"action": "approve"},
+            format="json",
+        )
+        self.assertEqual(reviewed.status_code, status.HTTP_200_OK)
+        self.assertEqual(reviewed.data["payment_status"], "PAID")
+
+    def test_rejecting_a_payment_cancels_the_booking(self):
+        body = {
+            **self.data,
+            "initial_payment_reference": "MOMO-REJECT",
+        }
+        created = self.client.post("/api/bookings/", body, format="json")
+        booking_id = created.data["id"]
+
+        admin, _ = make_client("admin")
+        rejected = admin.post(
+            f"/api/bookings/{booking_id}/payment-review/",
+            {"action": "reject"},
+            format="json",
+        )
+        self.assertEqual(rejected.status_code, status.HTTP_200_OK)
+        self.assertEqual(rejected.data["payment_status"], "REJECTED")
+        self.assertEqual(rejected.data["status"], "CANCELLED")
+
+    def test_reported_payment_is_not_auto_cancelled(self):
+        booking = self.make_booking(user_id=self.user.id)
+        booking.payment_status = Booking.PaymentStatus.REPORTED
+        booking.payment_due_at = timezone.now() - timedelta(minutes=1)
+        booking.save(update_fields=["payment_status", "payment_due_at"])
+
+        self.assertEqual(expire_unpaid_bookings(), 0)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, Booking.ReservationStatus.CONFIRMED)
+
+    def test_overdue_booking_is_expired_before_room_conflict_check(self):
+        overdue = self.make_booking(user_id=self.user.id)
+        overdue.payment_due_at = timezone.now() - timedelta(minutes=1)
+        overdue.save(update_fields=["payment_due_at"])
+
+        created = self.client.post("/api/bookings/", self.data, format="json")
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        overdue.refresh_from_db()
+        self.assertEqual(overdue.status, Booking.ReservationStatus.CANCELLED)
+
+    def test_staff_cannot_review_payments_or_change_instructions(self):
+        booking = self.make_booking(user_id=self.user.id)
+        report = self.client.post(
+            f"/api/bookings/{booking.id}/payment-review/",
+            {"action": "approve"},
+            format="json",
+        )
+        self.assertEqual(report.status_code, status.HTTP_403_FORBIDDEN)
+
+        response = self.client.patch(
+            "/api/settings/payment/",
+            {"payment_instructions": "Send to Dulce"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_admin_can_update_payment_instructions(self):
+        admin, _ = make_client("admin")
+        response = admin.patch(
+            "/api/settings/payment/",
+            {"payment_instructions": "Pay to Dulce, Mobile Money 0780000000"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["payment_instructions"],
+            "Pay to Dulce, Mobile Money 0780000000",
+        )
+        self.assertTrue(BookingSettings.objects.filter(pk=1).exists())
+
+    def test_unpaid_bookings_are_cancelled_and_paid_bookings_are_kept(self):
+        expired = self.make_booking(user_id=self.user.id)
+        expired.payment_due_at = timezone.now() - timedelta(minutes=1)
+        expired.save(update_fields=["payment_due_at"])
+
+        paid = self.make_booking()
+        paid.payment_status = Booking.PaymentStatus.PAID
+        paid.payment_due_at = timezone.now() - timedelta(minutes=1)
+        paid.save(update_fields=["payment_status", "payment_due_at"])
+
+        count = expire_unpaid_bookings()
+
+        expired.refresh_from_db()
+        paid.refresh_from_db()
+        self.assertEqual(count, 1)
+        self.assertEqual(expired.status, Booking.ReservationStatus.CANCELLED)
+        self.assertEqual(paid.status, Booking.ReservationStatus.CONFIRMED)
 
     # pagination
     def test_rooms_are_paginated(self):
@@ -153,12 +404,21 @@ class BookingAPITests(TestCase):
         start = datetime(2026, 12, 1, 10, 0, tzinfo=dt_tz.utc)
         Booking.objects.create(room=self.room, user_id=uuid4(), start_time=start,
                                end_time=start + timedelta(hours=1), attendees=3)
-        r = self.client.get("/api/analytics/room-utilisation/"
-                            "?start_date=2026-12-01&end_date=2026-12-01")
+        admin, _ = make_client('admin')
+        r = admin.get("/api/analytics/room-utilisation/"
+                      "?start_date=2026-12-01&end_date=2026-12-01")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data["total_booked_hours"], 1.0)
         self.assertEqual(r.data["overall_utilisation_percentage"], 4.17)
 
     def test_analytics_requires_dates(self):
-        r = self.client.get("/api/analytics/room-utilisation/")
+        admin, _ = make_client('admin')
+        r = admin.get("/api/analytics/room-utilisation/")
         self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_staff_cannot_view_all_booking_analytics(self):
+        response = self.client.get(
+            "/api/analytics/room-utilisation/"
+            "?start_date=2026-12-01&end_date=2026-12-01"
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)

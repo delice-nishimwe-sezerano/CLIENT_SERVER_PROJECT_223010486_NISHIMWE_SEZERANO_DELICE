@@ -1,20 +1,21 @@
 
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
 // Django API
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000"
-).replace(/\/$/, "");
+).replace(/\/api\/?$/, "").replace(/\/$/, "");
 
 // TYPES
 type Room = {
   id: number | string;
   name: string;
   capacity: number;
+  hourly_rate: number;
 };
 
 type Booking = {
@@ -22,27 +23,33 @@ type Booking = {
   room_id?: number | string;
   room?: number | string | { id: number | string; name?: string };
   room_name?: string;
+  user_id?: string;
+  user_email?: string;
   start_time: string;
   end_time: string;
   attendees: number;
+  amount_due: number;
+  payment_due_at: string | null;
+  payment_status: "PENDING" | "REPORTED" | "PAID" | "REJECTED" | "NOT_REQUIRED";
+  payment_reference: string;
+  status: "CONFIRMED" | "CANCELLED";
 };
+type PaymentSettings = { payment_instructions: string };
+type UserProfile = { is_admin: boolean };
+
+function subscribeToClock(onChange: () => void) {
+  const interval = window.setInterval(onChange, 60_000);
+  return () => window.clearInterval(interval);
+}
+
+function getClockSnapshot() {
+  return Math.floor(Date.now() / 60_000) * 60_000;
+}
 
 type ApiOptions = {
   method?: string;
   body?: unknown;
 };
-
-// READ PAGINATED OR NORMAL API RESPONSE
-function getItems<T>(data: unknown): T[] {
-  if (Array.isArray(data)) return data as T[];
-
-  if (data && typeof data === "object" && "results" in data) {
-    const results = (data as { results?: unknown }).results;
-    return Array.isArray(results) ? (results as T[]) : [];
-  }
-
-  return [];
-}
 
 // FORMAT API ERRORS
 function getApiError(data: unknown, status: number): string {
@@ -109,6 +116,28 @@ async function apiRequest<T>(
   return data as T;
 }
 
+async function apiRequestAll<T>(
+  token: string,
+  endpoint: string
+): Promise<T[]> {
+  const items: T[] = [];
+  let nextEndpoint: string | null = endpoint;
+
+  while (nextEndpoint) {
+    const pageData: { next: string | null; results: T[] } =
+      await apiRequest<{
+      next: string | null;
+      results: T[];
+    }>(token, nextEndpoint);
+    items.push(...pageData.results);
+    nextEndpoint = pageData.next
+      ? `${new URL(pageData.next).pathname}${new URL(pageData.next).search}`
+      : null;
+  }
+
+  return items;
+}
+
 // BOOKING HELPERS
 function getBookingRoomId(booking: Booking) {
   if (typeof booking.room === "object" && booking.room !== null) {
@@ -133,11 +162,13 @@ function toDateTimeInput(value: string) {
 
 export default function StaffPage() {
   const router = useRouter();
+  const now = useSyncExternalStore(subscribeToClock, getClockSnapshot, () => 0);
 
   // AUTHENTICATION
   const [token, setToken] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
   const [authLoading, setAuthLoading] = useState(true);
+  const [adminVerified, setAdminVerified] = useState(false);
 
   // DATA
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -155,7 +186,10 @@ export default function StaffPage() {
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [roomName, setRoomName] = useState("");
   const [roomCapacity, setRoomCapacity] = useState("10");
+  const [roomHourlyRate, setRoomHourlyRate] = useState("");
   const [roomSaving, setRoomSaving] = useState(false);
+  const [paymentInstructions, setPaymentInstructions] = useState("");
+  const [settingsSaving, setSettingsSaving] = useState(false);
 
   // BOOKING FORM
   const [showBookingForm, setShowBookingForm] = useState(false);
@@ -164,6 +198,7 @@ export default function StaffPage() {
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [attendees, setAttendees] = useState("1");
+  const [initialPaymentReference, setInitialPaymentReference] = useState("");
   const [bookingSaving, setBookingSaving] = useState(false);
 
   // =====================================
@@ -172,32 +207,55 @@ export default function StaffPage() {
   useEffect(() => {
     let mounted = true;
 
-    async function checkAuth() {
-      const { data, error } = await supabase.auth.getSession();
-
-      if (!mounted) return;
-
-      if (error || !data.session) {
+    async function verifySession(session: { access_token: string; user: { email?: string } } | null) {
+      if (!session) {
         router.replace("/login");
         return;
       }
 
-      setToken(data.session.access_token);
-      setStaffEmail(data.session.user.email || "");
-      setAuthLoading(false);
+      try {
+        const profile = await apiRequest<UserProfile>(
+          session.access_token,
+          "/api/me/"
+        );
+        if (!mounted) return;
+        if (!profile.is_admin) {
+          setAdminVerified(false);
+          router.replace("/rooms");
+          return;
+        }
+        setAdminVerified(true);
+        setToken(session.access_token);
+        setStaffEmail(session.user.email || "");
+        setPageError("");
+      } catch (error) {
+        if (mounted) {
+          setAdminVerified(false);
+          setPageError(
+            error instanceof Error ? error.message : "Could not verify admin access."
+          );
+        }
+      } finally {
+        if (mounted) setAuthLoading(false);
+      }
     }
 
-    void checkAuth();
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (error) {
+        if (mounted) {
+          setPageError(error.message);
+          setAuthLoading(false);
+        }
+        return;
+      }
+      if (mounted) void verifySession(data.session);
+    });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) {
-        router.replace("/login");
-      } else {
-        setToken(session.access_token);
-        setStaffEmail(session.user.email || "");
-      }
+      setAuthLoading(true);
+      void verifySession(session);
     });
 
     return () => {
@@ -215,12 +273,12 @@ export default function StaffPage() {
     setPageError("");
 
     const [roomsData, bookingsData] = await Promise.all([
-      apiRequest<unknown>(currentToken, "/api/rooms/"),
-      apiRequest<unknown>(currentToken, "/api/bookings/"),
+      apiRequestAll<Room>(currentToken, "/api/rooms/?page_size=100"),
+      apiRequestAll<Booking>(currentToken, "/api/bookings/?page_size=100"),
     ]);
 
-    setRooms(getItems<Room>(roomsData));
-    setBookings(getItems<Booking>(bookingsData));
+    setRooms(roomsData);
+    setBookings(bookingsData);
   }
 
   useEffect(() => {
@@ -233,15 +291,17 @@ export default function StaffPage() {
       setPageError("");
 
       try {
-        const [roomsData, bookingsData] = await Promise.all([
-          apiRequest<unknown>(token, "/api/rooms/"),
-          apiRequest<unknown>(token, "/api/bookings/"),
+        const [roomsData, bookingsData, settingsData] = await Promise.all([
+          apiRequestAll<Room>(token, "/api/rooms/?page_size=100"),
+          apiRequestAll<Booking>(token, "/api/bookings/?page_size=100"),
+          apiRequest<PaymentSettings>(token, "/api/settings/payment/"),
         ]);
 
         if (!mounted) return;
 
-        setRooms(getItems<Room>(roomsData));
-        setBookings(getItems<Booking>(bookingsData));
+        setRooms(roomsData);
+        setBookings(bookingsData);
+        setPaymentInstructions(settingsData.payment_instructions);
       } catch (error) {
         if (mounted) {
           setPageError(
@@ -267,6 +327,7 @@ export default function StaffPage() {
     setEditingRoom(null);
     setRoomName("");
     setRoomCapacity("10");
+    setRoomHourlyRate("");
     setPageError("");
     setShowRoomForm(true);
   }
@@ -275,6 +336,7 @@ export default function StaffPage() {
     setEditingRoom(room);
     setRoomName(room.name);
     setRoomCapacity(String(room.capacity));
+    setRoomHourlyRate(String(room.hourly_rate));
     setPageError("");
     setShowRoomForm(true);
   }
@@ -285,9 +347,16 @@ export default function StaffPage() {
     if (!token) return;
 
     const capacity = Number(roomCapacity);
+    const hourlyRate = Number(roomHourlyRate);
 
-    if (!roomName.trim() || !Number.isInteger(capacity) || capacity < 1) {
-      setPageError("Enter a valid room name and capacity.");
+    if (
+      !roomName.trim() ||
+      !Number.isInteger(capacity) ||
+      capacity < 1 ||
+      !Number.isSafeInteger(hourlyRate) ||
+      hourlyRate < 1
+    ) {
+      setPageError("Enter a valid room name, capacity, and hourly price in RWF.");
       return;
     }
 
@@ -299,6 +368,7 @@ export default function StaffPage() {
       const body = {
         name: roomName.trim(),
         capacity,
+        hourly_rate: hourlyRate,
       };
 
       if (editingRoom) {
@@ -359,6 +429,58 @@ export default function StaffPage() {
     }
   }
 
+  async function savePaymentInstructions(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!token) return;
+
+    setSettingsSaving(true);
+    setPageError("");
+    setNotice("");
+    try {
+      const settings = await apiRequest<PaymentSettings>(
+        token,
+        "/api/settings/payment/",
+        {
+          method: "PATCH",
+          body: { payment_instructions: paymentInstructions },
+        }
+      );
+      setPaymentInstructions(settings.payment_instructions);
+      setNotice("Payment instructions updated.");
+    } catch (error) {
+      setPageError(
+        error instanceof Error
+          ? error.message
+          : "Could not update payment instructions."
+      );
+    } finally {
+      setSettingsSaving(false);
+    }
+  }
+
+  async function reviewPayment(booking: Booking, action: "approve" | "reject") {
+    if (!token) return;
+    setPageError("");
+    setNotice("");
+    try {
+      await apiRequest(
+        token,
+        `/api/bookings/${booking.id}/payment-review/`,
+        { method: "POST", body: { action } }
+      );
+      setNotice(
+        action === "approve"
+          ? "Payment confirmed."
+          : "Payment rejected and booking cancelled."
+      );
+      await refreshData();
+    } catch (error) {
+      setPageError(
+        error instanceof Error ? error.message : "Could not review payment."
+      );
+    }
+  }
+
   // =====================================
   // 5. BOOKING CREATE / EDIT
   // =====================================
@@ -368,6 +490,7 @@ export default function StaffPage() {
     setStartTime("");
     setEndTime("");
     setAttendees("1");
+    setInitialPaymentReference("");
     setShowBookingForm(false);
   }
 
@@ -377,6 +500,7 @@ export default function StaffPage() {
     setStartTime("");
     setEndTime("");
     setAttendees("1");
+    setInitialPaymentReference("");
     setPageError("");
     setShowBookingForm(true);
   }
@@ -389,6 +513,7 @@ export default function StaffPage() {
     setStartTime(toDateTimeInput(booking.start_time));
     setEndTime(toDateTimeInput(booking.end_time));
     setAttendees(String(booking.attendees));
+    setInitialPaymentReference("");
 
     setPageError("");
     setShowBookingForm(true);
@@ -430,10 +555,13 @@ export default function StaffPage() {
 
     try {
       const body = {
-        room_id: Number(selectedRoom),
+        room: Number(selectedRoom),
         start_time: start.toISOString(),
         end_time: end.toISOString(),
         attendees: attendeeCount,
+        ...(initialPaymentReference.trim()
+          ? { initial_payment_reference: initialPaymentReference.trim() }
+          : {}),
       };
 
       if (editingBooking) {
@@ -522,6 +650,13 @@ export default function StaffPage() {
     );
   }
 
+  const selectedBookingRoom = rooms.find(
+    (room) => String(room.id) === selectedRoom
+  );
+  const bookingStartsSoon =
+    Boolean(startTime) &&
+    new Date(startTime).getTime() <= now + 3 * 24 * 60 * 60 * 1000;
+
   // =====================================
   // AUTH LOADING
   // =====================================
@@ -529,6 +664,16 @@ export default function StaffPage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-50">
         <p className="text-lg text-slate-600">Loading Staff Panel...</p>
+      </main>
+    );
+  }
+
+  if (!adminVerified) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+        <p role="alert" className="max-w-lg rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {pageError || "Admin access is required to open this dashboard."}
+        </p>
       </main>
     );
   }
@@ -550,11 +695,11 @@ export default function StaffPage() {
             </p>
 
             <h1 className="mt-1 text-3xl font-bold text-slate-800">
-              Staff Dashboard
+              Admin Dashboard
             </h1>
 
             <p className="mt-2 text-sm text-slate-500">
-              Manage meeting rooms and your bookings.
+              Review all reservations, verify payments, and manage meeting rooms.
             </p>
           </div>
 
@@ -622,6 +767,43 @@ export default function StaffPage() {
 
         </section>
 
+        <form
+          onSubmit={savePaymentInstructions}
+          className="mb-8 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+        >
+          <label htmlFor="payment-instructions" className="block text-sm font-bold text-slate-800">
+            Payment instructions shown to users
+          </label>
+          <p className="mt-1 text-sm text-slate-500">
+            Add the verified payment recipient, method, and account/phone number.
+          </p>
+          <textarea
+            id="payment-instructions"
+            required
+            rows={3}
+            value={paymentInstructions}
+            onChange={(event) => setPaymentInstructions(event.target.value)}
+            className="mt-3 w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-[#a4744f]"
+          />
+          <button
+            type="submit"
+            disabled={settingsSaving}
+            className="mt-3 rounded-lg bg-[#6f4e3d] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#4a3023] disabled:opacity-50"
+          >
+            {settingsSaving ? "Saving..." : "Save payment instructions"}
+          </button>
+        </form>
+
+        <aside className="mb-8 rounded-xl border border-[#e7ddd4] bg-[#fbf8f5] p-5 text-sm text-[#5c4032]">
+          <h2 className="font-bold">How to run the booking system</h2>
+          <ol className="mt-2 list-inside list-decimal space-y-1 text-[#806f67]">
+            <li>Set a positive hourly RWF price for each room before users book it.</li>
+            <li>Keep the payment instructions above current and verified.</li>
+            <li>Review submitted transaction references in All Bookings.</li>
+            <li>Unpaid reservations are cancelled at their deadline by the scheduled expiry job.</li>
+          </ol>
+        </aside>
+
         {/* TABS */}
         <div className="mb-6 flex flex-wrap gap-3 border-b border-slate-200">
 
@@ -650,7 +832,7 @@ export default function StaffPage() {
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
           >
-            My Bookings
+            All Bookings
           </button>
 
         </div>
@@ -723,6 +905,21 @@ export default function StaffPage() {
                     />
                   </div>
 
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold">
+                      Hourly Price (RWF)
+                    </label>
+                    <input
+                      required
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={roomHourlyRate}
+                      onChange={(e) => setRoomHourlyRate(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 p-3"
+                    />
+                  </div>
+
                   <div className="flex gap-3 sm:col-span-2">
 
                     <button
@@ -776,6 +973,7 @@ export default function StaffPage() {
                         <th className="p-4">Room ID</th>
                         <th className="p-4">Room Name</th>
                         <th className="p-4">Capacity</th>
+                        <th className="p-4">Price / hour</th>
                         <th className="p-4 text-right">Actions</th>
                       </tr>
                     </thead>
@@ -796,6 +994,10 @@ export default function StaffPage() {
 
                           <td className="p-4 text-sm text-slate-600">
                             {room.capacity} people
+                          </td>
+
+                          <td className="p-4 text-sm font-semibold text-slate-700">
+                            {new Intl.NumberFormat("en-RW").format(room.hourly_rate)} RWF
                           </td>
 
                           <td className="p-4">
@@ -845,10 +1047,10 @@ export default function StaffPage() {
 
               <div>
                 <h2 className="text-xl font-bold text-slate-800">
-                  Manage My Bookings
+                  All Reservations
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Create, view, update and cancel your bookings.
+                  Review bookings, payments, and reservation status for every user.
                 </p>
               </div>
 
@@ -873,7 +1075,7 @@ export default function StaffPage() {
 
                 {rooms.length === 0 ? (
                   <p className="text-sm text-red-600">
-                    You must create a room before making a booking.
+                    Add a room before making a booking.
                   </p>
                 ) : (
 
@@ -894,7 +1096,7 @@ export default function StaffPage() {
 
                         {rooms.map((room) => (
                           <option key={room.id} value={room.id}>
-                            {room.name} (Capacity: {room.capacity})
+                            {room.name} · {room.capacity} people · {new Intl.NumberFormat("en-RW").format(room.hourly_rate)} RWF/hour
                           </option>
                         ))}
                       </select>
@@ -944,6 +1146,40 @@ export default function StaffPage() {
                       />
                     </div>
 
+                    {bookingStartsSoon && !editingBooking && (
+                      <div className="sm:col-span-2">
+                        <label className="mb-2 block text-sm font-semibold">
+                          Payment Transaction Reference
+                        </label>
+                        <input
+                          required
+                          maxLength={120}
+                          value={initialPaymentReference}
+                          onChange={(e) => setInitialPaymentReference(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 p-3"
+                          placeholder="Pay first and enter the transaction reference"
+                        />
+                      </div>
+                    )}
+
+                    {selectedBookingRoom && startTime && endTime && (
+                      <p className="text-sm font-semibold text-slate-700 sm:col-span-2">
+                        Estimated amount:{" "}
+                        {new Intl.NumberFormat("en-RW").format(
+                          Math.max(
+                            0,
+                            Math.round(
+                              selectedBookingRoom.hourly_rate *
+                                ((new Date(endTime).getTime() -
+                                  new Date(startTime).getTime()) /
+                                  3_600_000)
+                            )
+                          )
+                        )}{" "}
+                        RWF
+                      </p>
+                    )}
+
                     <div className="flex items-end gap-3">
 
                       <button
@@ -984,7 +1220,7 @@ export default function StaffPage() {
                     No bookings found
                   </h3>
                   <p className="mt-2 text-sm text-slate-500">
-                    Your meeting room bookings will appear here.
+                    User bookings will appear here.
                   </p>
                 </div>
 
@@ -992,15 +1228,20 @@ export default function StaffPage() {
 
                 <div className="overflow-x-auto">
 
-                  <table className="w-full min-w-[850px] text-left">
+                  <table className="w-full min-w-[1300px] text-left">
 
                     <thead className="bg-slate-50 text-sm text-slate-600">
                       <tr>
                         <th className="p-4">ID</th>
+                        <th className="p-4">Booked by</th>
                         <th className="p-4">Room</th>
                         <th className="p-4">Start Time</th>
                         <th className="p-4">End Time</th>
                         <th className="p-4">Attendees</th>
+                        <th className="p-4">Amount</th>
+                        <th className="p-4">Payment</th>
+                        <th className="p-4">Reference</th>
+                        <th className="p-4">Reservation</th>
                         <th className="p-4 text-right">Actions</th>
                       </tr>
                     </thead>
@@ -1013,6 +1254,10 @@ export default function StaffPage() {
 
                           <td className="p-4 text-sm text-slate-500">
                             {booking.id}
+                          </td>
+
+                          <td className="p-4 text-sm text-slate-600">
+                            {booking.user_email || booking.user_id || "Unknown"}
                           </td>
 
                           <td className="p-4 font-semibold text-slate-800">
@@ -1031,20 +1276,60 @@ export default function StaffPage() {
                             {booking.attendees}
                           </td>
 
+                          <td className="p-4 text-sm font-semibold text-slate-700">
+                            {new Intl.NumberFormat("en-RW").format(booking.amount_due)} RWF
+                          </td>
+
+                          <td className="p-4 text-sm text-slate-600">
+                            {booking.payment_status}
+                            {booking.payment_due_at && booking.payment_status === "PENDING" && (
+                              <span className="mt-1 block text-xs text-slate-500">
+                                Due {new Date(booking.payment_due_at).toLocaleString()}
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="p-4 text-sm text-slate-600">
+                            {booking.payment_reference || "—"}
+                          </td>
+
+                          <td className="p-4 text-sm text-slate-600">
+                            {booking.status}
+                          </td>
+
                           <td className="p-4">
 
                             <div className="flex justify-end gap-2">
 
+                              {booking.payment_status === "REPORTED" && booking.status === "CONFIRMED" && (
+                                <>
+                                  <button
+                                    onClick={() => reviewPayment(booking, "approve")}
+                                    className="rounded-lg bg-green-700 px-3 py-2 text-sm font-semibold text-white hover:bg-green-800"
+                                  >
+                                    Confirm paid
+                                  </button>
+                                  <button
+                                    onClick={() => reviewPayment(booking, "reject")}
+                                    className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100"
+                                  >
+                                    Reject
+                                  </button>
+                                </>
+                              )}
+
                               <button
                                 onClick={() => openEditBooking(booking)}
-                                className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-100"
+                                disabled={booking.status !== "CONFIRMED" || booking.payment_status === "PAID" || booking.payment_status === "REPORTED"}
+                                className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-40"
                               >
                                 Edit
                               </button>
 
                               <button
                                 onClick={() => deleteBooking(booking)}
-                                className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100"
+                                disabled={booking.status !== "CONFIRMED"}
+                                className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-40"
                               >
                                 Cancel
                               </button>

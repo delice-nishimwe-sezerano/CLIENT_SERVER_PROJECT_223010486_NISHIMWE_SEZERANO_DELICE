@@ -12,6 +12,34 @@ The frontend must not connect directly to PostgreSQL or use a Supabase
 `service_role`/secret key. Keep the database URL and Django `SECRET_KEY` only in
 the backend environment.
 
+## Roles, room pricing, and payments
+
+- Every authenticated account can view room availability, create bookings, and
+  view only its own booking/payment details.
+- `n.delice5+staff2@gmail.com` is the sole administrator by default. The API
+  derives this role from the email claim in the verified Supabase token; the
+  frontend does not grant administrative access. If the designated
+  administrator changes, set `ADMIN_EMAIL` in the backend environment and
+  update the matching email check in `frontend/lib/useAuth.ts`.
+- Only the administrator can add, edit, or delete rooms, set each room's hourly
+  price in whole RWF, change payment instructions, and review payment reports.
+  The admin dashboard is available at `/staff` after signing in.
+- A booking's total is the room's hourly rate multiplied by its duration,
+  rounded to the nearest whole RWF. The user sees the amount and payment
+  deadline. Payment is manual: users submit a transaction reference and the
+  administrator confirms it. For bookings starting within three days, the user
+  must pay first and include the reference while creating the booking.
+- Update the default payment instructions in the admin dashboard with the
+  verified Mobile Money/bank recipient and account details before accepting
+  payments. The seeded text only identifies Dulce and is not a payment account.
+- Unreported payments are cancelled at their deadline. Run
+  `python manage.py expire_unpaid_bookings` hourly with the same backend
+  environment as the web service. Room availability and booking API requests
+  also expire overdue unpaid reservations as a fallback.
+- Existing bookings are kept as legacy, uncharged records by the migration.
+  Existing rooms receive a zero hourly rate and must be priced by the admin
+  before users can book them.
+
 ## Local setup
 
 ### Django backend
@@ -63,6 +91,10 @@ Run `python manage.py migrate --noinput` as a deployment/release step before
 serving traffic. Do not run migrations independently in every web-server
 worker. Keep Supabase database credentials private and grant access through
 Django's API permissions.
+
+Schedule a separate hourly backend job for
+`python manage.py expire_unpaid_bookings` so overdue reservations are cancelled
+even when nobody is using the web app.
 
 For a Supabase Transaction Pooler URL on port `6543`, Django disables persistent
 database connections and server-side cursors, which are incompatible with

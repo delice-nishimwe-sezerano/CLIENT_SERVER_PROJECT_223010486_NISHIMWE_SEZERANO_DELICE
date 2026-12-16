@@ -12,6 +12,7 @@ type Room = {
   id: number;
   name: string;
   capacity: number;
+  hourly_rate: number;
 };
 
 type Page = {
@@ -31,7 +32,7 @@ type AvailabilityPage = {
 };
 
 export default function RoomsPage() {
-  const { ready, email } = useRequireAuth();
+  const { ready, email, isAdmin } = useRequireAuth();
 
   // DATA
   const [data, setData] = useState<Page | null>(null);
@@ -52,33 +53,63 @@ export default function RoomsPage() {
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [roomName, setRoomName] = useState("");
   const [capacity, setCapacity] = useState("10");
+  const [hourlyRate, setHourlyRate] = useState("");
 
   // =====================================
   // LOAD ROOMS
   // =====================================
 
-  const loadRooms = useCallback(async (targetPage: number) => {
-    setLoading(true);
-    setError("");
+  const fetchRooms = useCallback(async (targetPage: number) => {
+    const today = new Date();
+    const date = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0"),
+    ].join("-");
 
+    const [roomsResult, availabilityResult] = await Promise.all([
+      api<Page>(`/rooms/?page=${targetPage}`),
+      api<AvailabilityPage>(`/rooms/availability/?start_date=${date}&end_date=${date}`),
+    ]);
+
+    return [roomsResult, availabilityResult] as const;
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+
+    let active = true;
+    void fetchRooms(page)
+      .then(([roomsResult, availability]) => {
+        if (!active) return;
+        setData(roomsResult);
+        setError("");
+        setRoomStatuses(
+          Object.fromEntries(
+            availability.rooms.map((room) => [
+              room.room_id,
+              room.status_now,
+            ])
+          )
+        );
+      })
+      .catch((e) => {
+        if (active) setError(formatError(e));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [ready, page, fetchRooms]);
+
+  async function loadRooms(targetPage: number) {
     try {
-      const today = new Date();
-      const date = [
-        today.getFullYear(),
-        String(today.getMonth() + 1).padStart(2, "0"),
-        String(today.getDate()).padStart(2, "0"),
-      ].join("-");
-
-      const [roomsResult, availabilityResult] = await Promise.all([
-        api(`/rooms/?page=${targetPage}`),
-        api(
-          `/rooms/availability/?start_date=${date}&end_date=${date}`
-        ),
-      ]);
-
-      setData(roomsResult as Page);
-
-      const availability = availabilityResult as AvailabilityPage;
+      const [roomsResult, availability] = await fetchRooms(targetPage);
+      setData(roomsResult);
+      setError("");
       setRoomStatuses(
         Object.fromEntries(
           availability.rooms.map((room) => [
@@ -92,12 +123,7 @@ export default function RoomsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    if (!ready) return;
-    void loadRooms(page);
-  }, [ready, page, loadRooms]);
+  }
 
   // =====================================
   // OPEN CREATE FORM
@@ -107,6 +133,7 @@ export default function RoomsPage() {
     setEditingRoom(null);
     setRoomName("");
     setCapacity("10");
+    setHourlyRate("");
     setError("");
     setSuccess("");
     setShowForm(true);
@@ -120,6 +147,7 @@ export default function RoomsPage() {
     setEditingRoom(room);
     setRoomName(room.name);
     setCapacity(String(room.capacity));
+    setHourlyRate(String(room.hourly_rate));
     setError("");
     setSuccess("");
     setShowForm(true);
@@ -134,6 +162,7 @@ export default function RoomsPage() {
     setEditingRoom(null);
     setRoomName("");
     setCapacity("10");
+    setHourlyRate("");
     setError("");
   }
 
@@ -149,6 +178,7 @@ export default function RoomsPage() {
 
     const cleanName = roomName.trim();
     const roomCapacity = Number(capacity);
+    const roomHourlyRate = Number(hourlyRate);
 
     if (!cleanName) {
       setError("Please enter a room name.");
@@ -160,12 +190,18 @@ export default function RoomsPage() {
       return;
     }
 
+    if (!Number.isSafeInteger(roomHourlyRate) || roomHourlyRate < 1) {
+      setError("Enter a positive hourly price in RWF.");
+      return;
+    }
+
     setSaving(true);
 
     try {
       const body = {
         name: cleanName,
         capacity: roomCapacity,
+        hourly_rate: roomHourlyRate,
       };
 
       if (editingRoom) {
@@ -177,7 +213,7 @@ export default function RoomsPage() {
 
         setSuccess("Room updated successfully!");
         closeForm();
-
+        setLoading(true);
         await loadRooms(page);
       } else {
         // CREATE ROOM
@@ -191,8 +227,10 @@ export default function RoomsPage() {
 
         // New rooms appear on the first page.
         if (page !== 1) {
+          setLoading(true);
           setPage(1);
         } else {
+          setLoading(true);
           await loadRooms(1);
         }
       }
@@ -230,8 +268,10 @@ export default function RoomsPage() {
         data.results.length === 1 &&
         page > 1
       ) {
+        setLoading(true);
         setPage(page - 1);
       } else {
+        setLoading(true);
         await loadRooms(page);
       }
     } catch (e) {
@@ -263,7 +303,7 @@ export default function RoomsPage() {
       <div className="mx-auto max-w-6xl">
 
         {/* NAVIGATION */}
-        <Nav email={email} />
+        <Nav email={email} isAdmin={isAdmin} />
 
         {/* HEADER */}
         <section className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -282,13 +322,13 @@ export default function RoomsPage() {
             </p>
           </div>
 
-          <button
+          {isAdmin && <button
             type="button"
             onClick={openCreateForm}
             className="rounded-xl bg-[#6f4e3d] px-5 py-3 font-semibold text-white shadow-[0_8px_20px_rgba(111,78,61,0.18)] hover:bg-[#4a3023]"
           >
             + Add New Room
-          </button>
+          </button>}
 
         </section>
 
@@ -338,7 +378,7 @@ export default function RoomsPage() {
         )}
 
         {/* CREATE / EDIT FORM */}
-        {showForm && (
+        {isAdmin && showForm && (
 
           <section className="mb-7 rounded-2xl border border-[#dccdc0] bg-white p-6 shadow-[0_10px_35px_rgba(74,45,32,0.07)]">
 
@@ -405,6 +445,22 @@ export default function RoomsPage() {
                   </p>
                 </div>
 
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-slate-700">
+                    Hourly Price (RWF)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    step="1"
+                    placeholder="e.g. 15000"
+                    value={hourlyRate}
+                    onChange={(e) => setHourlyRate(e.target.value)}
+                    className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
+                  />
+                </div>
+
               </div>
 
               <div className="flex flex-wrap gap-3">
@@ -454,7 +510,7 @@ export default function RoomsPage() {
 
             <button
               type="button"
-              onClick={() => loadRooms(page)}
+              onClick={() => { setLoading(true); void loadRooms(page); }}
               disabled={loading}
               className="rounded-lg border px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
             >
@@ -480,16 +536,20 @@ export default function RoomsPage() {
               </h3>
 
               <p className="mt-2 text-sm text-gray-500">
-                Start by creating your first meeting room.
+                {isAdmin
+                  ? "Start by creating your first meeting room."
+                  : "The administrator has not added any meeting rooms yet."}
               </p>
 
-              <button
-                type="button"
-                onClick={openCreateForm}
-                className="mt-5 rounded-xl bg-[#6f4e3d] px-5 py-3 font-semibold text-white hover:bg-[#4a3023]"
-              >
-                + Create First Room
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={openCreateForm}
+                  className="mt-5 rounded-xl bg-[#6f4e3d] px-5 py-3 font-semibold text-white hover:bg-[#4a3023]"
+                >
+                  + Create First Room
+                </button>
+              )}
 
             </div>
           )}
@@ -506,9 +566,10 @@ export default function RoomsPage() {
                     <th className="p-4">Room ID</th>
                     <th className="p-4">Room Name</th>
                     <th className="p-4">Capacity</th>
+                    <th className="p-4">Price / hour</th>
                     <th className="p-4">Status</th>
                     <th className="p-4">Booking</th>
-                    <th className="p-4 text-right">Actions</th>
+                    {isAdmin && <th className="p-4 text-right">Actions</th>}
                   </tr>
                 </thead>
 
@@ -533,8 +594,16 @@ export default function RoomsPage() {
                         {room.capacity} people
                       </td>
 
+                      <td className="p-4 text-sm font-semibold text-[#5c4032]">
+                        {room.hourly_rate > 0
+                          ? `${new Intl.NumberFormat("en-RW").format(room.hourly_rate)} RWF`
+                          : "Price not set"}
+                      </td>
+
                       <td className="p-4">
-                        {roomStatuses[room.id] === "BOOKED" ? (
+                        {room.hourly_rate < 1 ? (
+                          <span className="text-sm text-gray-500">Unavailable</span>
+                        ) : roomStatuses[room.id] === "BOOKED" ? (
                           <span className="inline-flex rounded-full bg-red-100 px-3 py-1 text-sm font-semibold text-red-700">
                             Taken
                           </span>
@@ -546,7 +615,9 @@ export default function RoomsPage() {
                       </td>
 
                       <td className="p-4">
-                        {roomStatuses[room.id] === "BOOKED" ? (
+                        {room.hourly_rate < 1 ? (
+                          <span className="text-sm text-gray-500">Unavailable</span>
+                        ) : roomStatuses[room.id] === "BOOKED" ? (
                           <button
                             type="button"
                             disabled
@@ -564,31 +635,28 @@ export default function RoomsPage() {
                         )}
                       </td>
 
-                      <td className="p-4">
-
-                        <div className="flex justify-end gap-2">
-
-                          <button
-                            type="button"
-                            onClick={() => openEditForm(room)}
-                            disabled={deletingId === room.id || saving}
-                            className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-50"
-                          >
-                            Edit
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(room)}
-                            disabled={deletingId === room.id || saving}
-                            className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
-                          >
-                            {deletingId === room.id ? "Deleting..." : "Delete"}
-                          </button>
-
-                        </div>
-
-                      </td>
+                      {isAdmin && (
+                        <td className="p-4">
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditForm(room)}
+                              disabled={deletingId === room.id || saving}
+                              className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-50"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(room)}
+                              disabled={deletingId === room.id || saving}
+                              className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                            >
+                              {deletingId === room.id ? "Deleting..." : "Delete"}
+                            </button>
+                          </div>
+                        </td>
+                      )}
 
                     </tr>
 

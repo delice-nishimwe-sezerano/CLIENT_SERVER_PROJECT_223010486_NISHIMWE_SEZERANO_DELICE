@@ -19,10 +19,28 @@ class IsAdminRole(BasePermission):
                     and getattr(user, 'role', None) == 'admin')
 
 
+class IsAdminOrAuthenticatedReadOnly(BasePermission):
+    message = 'Only the administrator can manage rooms.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        if (
+            not user
+            or not user.is_authenticated
+            or getattr(user, 'role', None) not in ('staff', 'admin')
+        ):
+            return False
+        return (
+            request.method in SAFE_METHODS
+            or getattr(user, 'role', None) == 'admin'
+        )
+
+
 class IsOwnerOrAdmin(BasePermission):
-    message = 'You can only change your own bookings.'
+    message = 'You can only view or change your own bookings.'
 
     def has_object_permission(self, request, view, obj):
-        if request.method in SAFE_METHODS:
-            return True
-        return request.user.role == 'admin' or obj.user_id == request.user.id
+        return (
+            getattr(request.user, 'role', None) == 'admin'
+            or obj.user_id == request.user.id
+        )

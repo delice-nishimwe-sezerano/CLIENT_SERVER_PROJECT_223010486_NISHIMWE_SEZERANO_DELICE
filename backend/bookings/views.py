@@ -2,6 +2,7 @@
 from datetime import datetime, time, timedelta
 
 from django.conf import settings
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
@@ -10,9 +11,15 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Room, Booking
-from .permissions import IsOwnerOrAdmin, IsStaff
+from .models import BookingSettings, Room, Booking
+from .permissions import (
+    IsAdminRole,
+    IsAdminOrAuthenticatedReadOnly,
+    IsOwnerOrAdmin,
+    IsStaff,
+)
 from .serializers import RoomSerializer, BookingSerializer
+from .services import expire_unpaid_bookings
 
 
 # ==================================================
@@ -30,6 +37,7 @@ class StandardResultsSetPagination(PageNumberPagination):
 # ==================================================
 
 class MeView(APIView):
+    permission_classes = [IsStaff]
 
     def get(self, request):
         user = request.user
@@ -37,13 +45,14 @@ class MeView(APIView):
         return Response({
             'id': str(user.id),
             'email': user.email,
-            'role': user.role
+            'role': user.role,
+            'is_admin': user.role == 'admin',
         })
 
 
 # ==================================================
 # ROOM LIST AND CREATE
-# Staff and Admin
+# Staff can list; Admin can create.
 # ==================================================
 
 class RoomListCreateView(generics.ListCreateAPIView):
@@ -51,19 +60,19 @@ class RoomListCreateView(generics.ListCreateAPIView):
     queryset = Room.objects.all().order_by('name')
     serializer_class = RoomSerializer
     pagination_class = StandardResultsSetPagination
-    permission_classes = [IsStaff]
+    permission_classes = [IsAdminOrAuthenticatedReadOnly]
 
 
 # ==================================================
 # ROOM DETAIL, UPDATE AND DELETE
-# Staff and Admin
+# Staff can view; Admin can update or delete.
 # ==================================================
 
 class RoomDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     queryset = Room.objects.all()
     serializer_class = RoomSerializer
-    permission_classes = [IsStaff]
+    permission_classes = [IsAdminOrAuthenticatedReadOnly]
 
     def destroy(self, request, *args, **kwargs):
         room = self.get_object()
@@ -93,6 +102,7 @@ class RoomAvailabilityView(APIView):
     permission_classes = [IsStaff]
 
     def get(self, request):
+        expire_unpaid_bookings()
 
         start_value = request.query_params.get('start_date')
         end_value = request.query_params.get('end_date')
@@ -170,6 +180,7 @@ class RoomAvailabilityView(APIView):
         # All bookings overlapping selected period.
         bookings = Booking.objects.filter(
             room_id__in=room_ids,
+            status=Booking.ReservationStatus.CONFIRMED,
             start_time__lt=period_end,
             end_time__gt=period_start
         ).select_related('room').order_by('start_time')
@@ -185,6 +196,7 @@ class RoomAvailabilityView(APIView):
         # Find bookings happening right now.
         current_bookings = Booking.objects.filter(
             room_id__in=room_ids,
+            status=Booking.ReservationStatus.CONFIRMED,
             start_time__lte=now,
             end_time__gt=now
         ).select_related('room').order_by('start_time')
@@ -199,17 +211,9 @@ class RoomAvailabilityView(APIView):
 
         # Format booking information.
         def booking_data(booking):
-
-            duration = (
-                booking.end_time - booking.start_time
-            ).total_seconds() / 3600
-
             return {
-                'id': booking.id,
                 'start_time': booking.start_time.isoformat(),
                 'end_time': booking.end_time.isoformat(),
-                'attendees': booking.attendees,
-                'duration_hours': round(duration, 2)
             }
 
         results = []
@@ -278,7 +282,7 @@ class RoomAvailabilityView(APIView):
 
 # ==================================================
 # BOOKING LIST AND CREATE
-# Staff can view bookings and create their own.
+# Users see their own bookings; Admin sees all.
 # ==================================================
 
 class BookingListCreateView(generics.ListCreateAPIView):
@@ -291,9 +295,14 @@ class BookingListCreateView(generics.ListCreateAPIView):
 
     serializer_class = BookingSerializer
     pagination_class = StandardResultsSetPagination
+    permission_classes = [IsStaff]
+
+    def create(self, request, *args, **kwargs):
+        expire_unpaid_bookings()
+        return super().create(request, *args, **kwargs)
 
     def get_queryset(self):
-
+        expire_unpaid_bookings()
         queryset = super().get_queryset()
 
         room = self.request.query_params.get('room')
@@ -329,21 +338,20 @@ class BookingListCreateView(generics.ListCreateAPIView):
                 end_time__gt=start
             )
 
-        # Return only current user's bookings when requested.
-        if self.request.query_params.get('mine') == '1':
-
+        if self.request.user.role != 'admin':
             queryset = queryset.filter(
                 user_id=self.request.user.id
             )
 
+        if self.request.query_params.get('mine') == '1':
+            queryset = queryset.filter(user_id=self.request.user.id)
+
         return queryset
 
     def perform_create(self, serializer):
-
-        # Never accept user_id from frontend.
-        # Use the authenticated user.
         serializer.save(
-            user_id=self.request.user.id
+            user_id=self.request.user.id,
+            user_email=self.request.user.email or '',
         )
 
 
@@ -362,10 +370,126 @@ class BookingDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     serializer_class = BookingSerializer
 
-    permission_classes = [
-        IsStaff,
-        IsOwnerOrAdmin
-    ]
+    permission_classes = [IsStaff, IsOwnerOrAdmin]
+
+    def get_queryset(self):
+        expire_unpaid_bookings()
+        queryset = super().get_queryset()
+        if self.request.user.role != 'admin':
+            queryset = queryset.filter(user_id=self.request.user.id)
+        return queryset
+
+
+class PaymentSettingsView(APIView):
+    permission_classes = [IsStaff]
+
+    def get(self, request):
+        settings_row, _ = BookingSettings.objects.get_or_create(pk=1)
+        return Response({
+            'payment_instructions': settings_row.payment_instructions,
+        })
+
+    def patch(self, request):
+        if request.user.role != 'admin':
+            return Response(
+                {'detail': 'Only the administrator can change payment instructions.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        instructions = request.data.get('payment_instructions')
+        if not isinstance(instructions, str) or not instructions.strip():
+            return Response(
+                {'payment_instructions': 'Enter payment instructions.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        settings_row, _ = BookingSettings.objects.get_or_create(pk=1)
+        settings_row.payment_instructions = instructions.strip()
+        settings_row.save(update_fields=['payment_instructions'])
+        return Response({
+            'payment_instructions': settings_row.payment_instructions,
+        })
+
+
+class BookingPaymentReportView(APIView):
+    permission_classes = [IsStaff]
+
+    def post(self, request, pk):
+        booking = get_object_or_404(Booking, pk=pk)
+
+        if booking.user_id != request.user.id:
+            return Response(
+                {'detail': 'You can only report payment for your own booking.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        expire_unpaid_bookings()
+        booking.refresh_from_db()
+
+        reference = request.data.get('payment_reference')
+        if not isinstance(reference, str) or not reference.strip():
+            return Response(
+                {'payment_reference': 'Enter the payment transaction reference.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if (
+            booking.status != Booking.ReservationStatus.CONFIRMED
+            or booking.payment_status != Booking.PaymentStatus.PENDING
+        ):
+            return Response(
+                {'detail': 'This booking cannot accept a payment report.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if booking.payment_due_at and booking.payment_due_at <= timezone.now():
+            return Response(
+                {'detail': 'The payment deadline has passed.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        booking.payment_reference = reference.strip()
+        booking.payment_status = Booking.PaymentStatus.REPORTED
+        booking.payment_reported_at = timezone.now()
+        booking.save(update_fields=[
+            'payment_reference',
+            'payment_status',
+            'payment_reported_at',
+        ])
+        return Response(BookingSerializer(booking).data)
+
+
+class BookingPaymentReviewView(APIView):
+    permission_classes = [IsAdminRole]
+
+    def post(self, request, pk):
+        booking = get_object_or_404(Booking, pk=pk)
+        action = request.data.get('action')
+
+        if (
+            booking.status != Booking.ReservationStatus.CONFIRMED
+            or booking.payment_status != Booking.PaymentStatus.REPORTED
+        ):
+            return Response(
+                {'detail': 'Only reported payments can be reviewed.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if action == 'approve':
+            booking.payment_status = Booking.PaymentStatus.PAID
+            booking.paid_at = timezone.now()
+            booking.save(update_fields=['payment_status', 'paid_at'])
+        elif action == 'reject':
+            booking.payment_status = Booking.PaymentStatus.REJECTED
+            booking.status = Booking.ReservationStatus.CANCELLED
+            booking.save(update_fields=['payment_status', 'status'])
+        else:
+            return Response(
+                {'action': 'Use "approve" or "reject".'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(BookingSerializer(booking).data)
 
 
 # ==================================================
@@ -374,9 +498,10 @@ class BookingDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 class RoomUtilisationAnalyticsView(APIView):
 
-    permission_classes = [IsStaff]
+    permission_classes = [IsAdminRole]
 
     def get(self, request):
+        expire_unpaid_bookings()
 
         start_value = request.query_params.get('start_date')
         end_value = request.query_params.get('end_date')
@@ -457,6 +582,7 @@ class RoomUtilisationAnalyticsView(APIView):
 
         # Retrieve all bookings overlapping selected period.
         bookings = Booking.objects.filter(
+            status=Booking.ReservationStatus.CONFIRMED,
             start_time__lt=period_end,
             end_time__gt=period_start
         ).select_related('room')

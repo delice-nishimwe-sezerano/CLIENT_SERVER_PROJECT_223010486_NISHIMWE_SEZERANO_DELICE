@@ -35,6 +35,21 @@ urlpatterns = [
         views.BookingDetailView.as_view(),
         name='booking-detail'
     ),
+    path(
+        'bookings/<int:pk>/payment-report/',
+        views.BookingPaymentReportView.as_view(),
+        name='booking-payment-report'
+    ),
+    path(
+        'bookings/<int:pk>/payment-review/',
+        views.BookingPaymentReviewView.as_view(),
+        name='booking-payment-review'
+    ),
+    path(
+        'settings/payment/',
+        views.PaymentSettingsView.as_view(),
+        name='payment-settings'
+    ),
 
     # Analytics endpoint
     path(

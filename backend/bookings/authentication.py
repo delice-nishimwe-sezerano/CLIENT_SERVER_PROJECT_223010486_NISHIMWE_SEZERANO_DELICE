@@ -45,8 +45,14 @@ class SupabaseJWTAuthentication(BaseAuthentication):
         except (jwt.PyJWTError, KeyError, ValueError):
             raise AuthenticationFailed('Invalid or expired token.')
 
-        role = (payload.get('app_metadata') or {}).get('role')
-        return (SupabaseUser(user_id, payload.get('email'), role), token)
+        email = payload.get('email')
+        role = (
+            'admin'
+            if email and email.casefold() == settings.ADMIN_EMAIL.casefold()
+            else 'staff'
+        )
+
+        return (SupabaseUser(user_id, email, role), token)
 
     def authenticate_header(self, request):
         return 'Bearer'

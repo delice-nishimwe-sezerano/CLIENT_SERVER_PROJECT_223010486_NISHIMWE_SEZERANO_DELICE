@@ -7,14 +7,19 @@ import { formatError } from "@/lib/errors";
 import { useRequireAuth } from "@/lib/useAuth";
 import Nav from "@/components/Nav";
 
-type Room = { id: number; name: string; capacity: number };
+type Room = { id: number; name: string; capacity: number; hourly_rate: number };
 type Booking = {
-  id: number;
   room: number;
   start_time: string;
   end_time: string;
-  attendees: number;
 };
+type AvailabilityPage = {
+  rooms: {
+    room_id: number;
+    bookings: Omit<Booking, "room">[];
+  }[];
+};
+type RoomPage = { results: Room[] };
 
 const HOURS = Array.from({ length: 10 }, (_, i) => 8 + i);
 
@@ -33,7 +38,7 @@ function getLocalDateSnapshot() {
 }
 
 export default function CalendarPage() {
-  const { ready, email } = useRequireAuth();
+  const { ready, email, isAdmin } = useRequireAuth();
   const router = useRouter();
   const today = useSyncExternalStore(
     subscribeToLocalDate,
@@ -53,13 +58,20 @@ export default function CalendarPage() {
     let active = true;
 
     Promise.all([
-      api("/rooms/?page_size=100"),
-      api(`/bookings/?date=${date}&page_size=100`),
+      api<RoomPage>("/rooms/?page_size=100"),
+      api<AvailabilityPage>(`/rooms/availability/?start_date=${date}&end_date=${date}`),
     ])
-      .then(([roomPage, bookingPage]) => {
+      .then(([roomPage, availabilityPage]) => {
         if (!active) return;
         setRooms(roomPage.results);
-        setBookings(bookingPage.results);
+        setBookings(
+          availabilityPage.rooms.flatMap((room) =>
+            room.bookings.map((booking) => ({
+              ...booking,
+              room: room.room_id,
+            }))
+          )
+        );
         setError("");
       })
       .catch((requestError) => {
@@ -126,7 +138,7 @@ export default function CalendarPage() {
   return (
     <main className="min-h-screen bg-[#f8f5f1] px-4 py-6 md:px-8 md:py-8">
       <div className="mx-auto max-w-7xl">
-        <Nav email={email} />
+        <Nav email={email} isAdmin={isAdmin} />
 
         <section className="mb-7 mt-8 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
@@ -265,7 +277,7 @@ export default function CalendarPage() {
                           {room.name}
                         </span>
                         <span className="mt-1 block text-xs font-normal text-slate-500">
-                          Capacity {room.capacity}
+                          Capacity {room.capacity} · {new Intl.NumberFormat("en-RW").format(room.hourly_rate)} RWF/hour
                         </span>
                       </th>
                     ))}
@@ -296,18 +308,12 @@ export default function CalendarPage() {
                             {booking ? (
                               <div
                                 title={`${room.name} is booked during this time`}
-                                aria-label={`${room.name} booked, ${booking.attendees} attendees`}
+                                aria-label={`${room.name} booked during this time`}
                                 className="flex min-h-[76px] flex-col items-center justify-center rounded-xl border border-red-200 bg-gradient-to-br from-red-50 to-rose-100 px-3 py-2 text-center shadow-sm"
                               >
                                 <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800">
                                   <span className="h-1.5 w-1.5 rounded-full bg-red-600" />
                                   Booked
-                                </span>
-                                <span className="mt-1.5 text-xs font-medium text-red-700">
-                                  {booking.attendees}{" "}
-                                  {booking.attendees === 1
-                                    ? "attendee"
-                                    : "attendees"}
                                 </span>
                               </div>
                             ) : (
