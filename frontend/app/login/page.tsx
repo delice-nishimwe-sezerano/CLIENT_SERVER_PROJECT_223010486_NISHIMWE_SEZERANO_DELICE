@@ -166,14 +166,14 @@ export default function LoginPage() {
   // USER INTERFACE
   // =========================
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-100 px-4 py-10">
+    <main className="min-h-screen flex items-center justify-center bg-[#f8f5f1] px-4 py-10">
 
       {/* LOGIN CARD */}
-      <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-xl">
+      <div className="w-full max-w-md rounded-3xl border border-[#e7ddd4] bg-white p-8 shadow-[0_20px_60px_rgba(74,45,32,0.12)]">
 
         <div className="mb-8 text-center">
 
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-blue-600 text-2xl font-bold text-white">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-[#6f4e3d] text-2xl font-bold text-white">
             MR
           </div>
 
@@ -223,7 +223,7 @@ export default function LoginPage() {
               placeholder="Enter your email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 p-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none transition focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
             />
           </div>
 
@@ -239,14 +239,14 @@ export default function LoginPage() {
               placeholder="Enter your password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 p-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none transition focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
             />
           </div>
 
           <button
             type="submit"
             disabled={loginLoading}
-            className="w-full rounded-lg bg-blue-600 p-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-xl bg-[#6f4e3d] p-3 font-semibold text-white transition hover:bg-[#4a3023] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loginLoading ? "Logging in..." : "Log In"}
           </button>
@@ -263,7 +263,7 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={openSignup}
-            className="mt-2 font-semibold text-blue-600 hover:underline"
+            className="mt-2 font-semibold text-[#6f4e3d] hover:text-[#4a3023] hover:underline"
           >
             Create an Account
           </button>
@@ -338,7 +338,7 @@ export default function LoginPage() {
                   placeholder="Enter your full name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
                 />
               </div>
 
@@ -354,7 +354,7 @@ export default function LoginPage() {
                   placeholder="Enter your email"
                   value={signupEmail}
                   onChange={(e) => setSignupEmail(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
                 />
               </div>
 
@@ -371,7 +371,7 @@ export default function LoginPage() {
                   placeholder="Minimum 8 characters"
                   value={signupPassword}
                   onChange={(e) => setSignupPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
                 />
               </div>
 
@@ -387,14 +387,14 @@ export default function LoginPage() {
                   placeholder="Confirm your password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={signupLoading}
-                className="w-full rounded-lg bg-blue-600 p-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="w-full rounded-xl bg-[#6f4e3d] p-3 font-semibold text-white transition hover:bg-[#4a3023] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {signupLoading ? "Creating Account..." : "Create Account"}
               </button>
@@ -411,7 +411,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={closeSignup}
-                className="mt-2 font-semibold text-blue-600 hover:underline"
+                className="mt-2 font-semibold text-[#6f4e3d] hover:underline"
               >
                 Back to Login
               </button>

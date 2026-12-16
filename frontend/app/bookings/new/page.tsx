@@ -65,14 +65,18 @@ function Form() {
   const selected = rooms.find((r) => String(r.id) === room);
 
   return (
-    <main className="mx-auto max-w-xl p-6">
+    <main className="min-h-screen bg-[#f8f5f1] px-4 py-6 md:px-8 md:py-8">
+      <div className="mx-auto max-w-2xl">
       <Nav email={email} />
-      <h1 className="mb-4 text-2xl font-bold">New booking</h1>
-      <form onSubmit={submit} className="space-y-4">
+      <div className="mb-6">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#9a6a48]">Reservation</p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#2d2019]">New booking</h1>
+      </div>
+      <form onSubmit={submit} className="space-y-5 rounded-2xl border border-[#e7ddd4] bg-white p-6 shadow-[0_10px_35px_rgba(74,45,32,0.06)]">
         <label className="block">
           <span className="text-sm">Room</span>
           <select required value={room} onChange={(e) => setRoom(e.target.value)}
-            className="mt-1 w-full rounded border p-2">
+            className="mt-1 w-full rounded-xl border border-[#d8cbbb] bg-white p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10">
             <option value="">Choose a room</option>
             {rooms.map((r) => (
               <option key={r.id} value={r.id}>{r.name} (up to {r.capacity})</option>
@@ -83,27 +87,28 @@ function Form() {
           <span className="text-sm">Start</span>
           <input type="datetime-local" required value={start}
             onChange={(e) => { setStart(e.target.value); setEnd(addHour(e.target.value)); }}
-            className="mt-1 w-full rounded border p-2" />
+            className="mt-1 w-full rounded-xl border border-[#d8cbbb] p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10" />
         </label>
         <label className="block">
           <span className="text-sm">End</span>
           <input type="datetime-local" required value={end}
             onChange={(e) => setEnd(e.target.value)}
-            className="mt-1 w-full rounded border p-2" />
+            className="mt-1 w-full rounded-xl border border-[#d8cbbb] p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10" />
         </label>
         <label className="block">
           <span className="text-sm">Attendees {selected ? `(max ${selected.capacity})` : ""}</span>
           <input type="number" min={1} required value={attendees}
             onChange={(e) => setAttendees(e.target.value)}
-            className="mt-1 w-full rounded border p-2" />
+            className="mt-1 w-full rounded-xl border border-[#d8cbbb] p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10" />
         </label>
 
         {error && <p className="rounded bg-red-100 p-3 text-red-700">{error}</p>}
 
-        <button disabled={saving} className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50">
+        <button disabled={saving} className="w-full rounded-xl bg-[#6f4e3d] px-4 py-3 font-semibold text-white hover:bg-[#4a3023] disabled:opacity-50">
           {saving ? "Saving..." : "Book room"}
         </button>
       </form>
+      </div>
     </main>
   );
 }

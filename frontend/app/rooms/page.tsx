@@ -258,7 +258,7 @@ export default function RoomsPage() {
   // =====================================
 
   return (
-    <main className="min-h-screen bg-slate-50 p-4 md:p-8">
+    <main className="min-h-screen bg-[#f8f5f1] p-4 md:p-8">
 
       <div className="mx-auto max-w-6xl">
 
@@ -269,11 +269,11 @@ export default function RoomsPage() {
         <section className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
 
           <div>
-            <p className="text-sm font-semibold uppercase tracking-wide text-blue-600">
+            <p className="text-sm font-semibold uppercase tracking-wide text-[#9a6a48]">
               Workplace Management
             </p>
 
-            <h1 className="mt-2 text-3xl font-bold text-slate-800">
+            <h1 className="mt-2 text-3xl font-bold text-[#2d2019]">
               Meeting Room Management
             </h1>
 
@@ -285,7 +285,7 @@ export default function RoomsPage() {
           <button
             type="button"
             onClick={openCreateForm}
-            className="rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white shadow-sm transition hover:bg-blue-700"
+            className="rounded-xl bg-[#6f4e3d] px-5 py-3 font-semibold text-white shadow-[0_8px_20px_rgba(111,78,61,0.18)] hover:bg-[#4a3023]"
           >
             + Add New Room
           </button>
@@ -340,7 +340,7 @@ export default function RoomsPage() {
         {/* CREATE / EDIT FORM */}
         {showForm && (
 
-          <section className="mb-7 rounded-xl border border-blue-200 bg-white p-6 shadow-sm">
+          <section className="mb-7 rounded-2xl border border-[#dccdc0] bg-white p-6 shadow-[0_10px_35px_rgba(74,45,32,0.07)]">
 
             <div className="mb-5 flex items-center justify-between">
 
@@ -380,7 +380,7 @@ export default function RoomsPage() {
                     placeholder="Example: Conference Room A"
                     value={roomName}
                     onChange={(e) => setRoomName(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 p-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
                   />
                 </div>
 
@@ -397,7 +397,7 @@ export default function RoomsPage() {
                     placeholder="Enter capacity"
                     value={capacity}
                     onChange={(e) => setCapacity(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 p-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
                   />
 
                   <p className="mt-1 text-xs text-gray-500">
@@ -412,7 +412,7 @@ export default function RoomsPage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="rounded-xl bg-[#6f4e3d] px-6 py-3 font-semibold text-white hover:bg-[#4a3023] disabled:opacity-50"
                 >
                   {saving
                     ? "Saving..."
@@ -486,7 +486,7 @@ export default function RoomsPage() {
               <button
                 type="button"
                 onClick={openCreateForm}
-                className="mt-5 rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
+                className="mt-5 rounded-xl bg-[#6f4e3d] px-5 py-3 font-semibold text-white hover:bg-[#4a3023]"
               >
                 + Create First Room
               </button>
@@ -557,7 +557,7 @@ export default function RoomsPage() {
                         ) : (
                           <Link
                             href={`/bookings/new?room=${room.id}`}
-                            className="inline-block rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                            className="inline-block rounded-xl bg-[#6f4e3d] px-3 py-2 text-sm font-semibold text-white hover:bg-[#4a3023]"
                           >
                             Book
                           </Link>

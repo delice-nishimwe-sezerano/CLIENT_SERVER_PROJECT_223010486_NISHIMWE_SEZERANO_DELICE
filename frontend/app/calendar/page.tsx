@@ -124,13 +124,13 @@ export default function CalendarPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-6 md:px-8 md:py-8">
+    <main className="min-h-screen bg-[#f8f5f1] px-4 py-6 md:px-8 md:py-8">
       <div className="mx-auto max-w-7xl">
         <Nav email={email} />
 
         <section className="mb-7 mt-8 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#9a6a48]">
               Workspace schedule
             </p>
             <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 md:text-4xl">
@@ -151,13 +151,13 @@ export default function CalendarPage() {
                 type="date"
                 value={date}
                 onChange={(event) => selectDate(event.target.value)}
-                className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                className="min-h-11 rounded-xl border border-[#d8cbbb] bg-white px-3 text-sm font-medium text-[#5c4032] shadow-sm outline-none transition focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
               />
             </label>
             <button
               type="button"
               onClick={() => selectDate(localDateValue(new Date()))}
-              className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-100"
+              className="min-h-11 rounded-xl border border-[#d8cbbb] bg-white px-4 text-sm font-semibold text-[#5c4032] shadow-sm transition hover:border-[#a4744f] hover:bg-[#f4ede7] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#a4744f]/10"
             >
               Today
             </button>
@@ -232,7 +232,7 @@ export default function CalendarPage() {
 
           {loading && (
             <div className="flex items-center justify-center gap-3 p-12 text-sm font-medium text-slate-500">
-              <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-blue-600" />
+              <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#e7ddd4] border-t-[#6f4e3d]" />
               Loading room availability...
             </div>
           )}
