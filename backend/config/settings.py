@@ -135,21 +135,32 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
-if DATABASE_URL:
-
-    # Production database, e.g. Render PostgreSQL.
+# Use an isolated SQLite database for automated tests.
+if 'test' in sys.argv:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': ':memory:',
+        }
+    }
+elif DATABASE_URL:
     DATABASES = {
         'default': dj_database_url.parse(
             DATABASE_URL,
             conn_max_age=600,
             conn_health_checks=True,
-            ssl_require=not DEBUG
+            ssl_require=True,
         )
     }
 
-else:
-
-    # Local PostgreSQL database.
+    # Supabase transaction poolers do not support session-persistent cursors.
+    if str(DATABASES['default'].get('PORT')) == '6543':
+        DATABASES['default']['CONN_MAX_AGE'] = 0
+        DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+elif all(os.getenv(key) for key in (
+    'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_HOST', 'DB_PORT'
+)):
+    # Backward-compatible configuration for existing deployments.
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
@@ -161,18 +172,20 @@ else:
             'OPTIONS': {
                 'sslmode': 'require'
             },
-            'CONN_MAX_AGE': 600,
+            'CONN_MAX_AGE': (
+                0 if os.getenv('DB_PORT') == '6543' else 600
+            ),
             'CONN_HEALTH_CHECKS': True,
+            'DISABLE_SERVER_SIDE_CURSORS': (
+                os.getenv('DB_PORT') == '6543'
+            ),
         }
     }
-
-
-# Use SQLite only for automated tests.
-if 'test' in sys.argv:
-    DATABASES['default'] = {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': ':memory:',
-    }
+else:
+    raise ImproperlyConfigured(
+        'Configure DATABASE_URL or all of DB_NAME, DB_USER, '
+        'DB_PASSWORD, DB_HOST, and DB_PORT.'
+    )
 
 
 # ==========================================
