@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { SESSION_EXPIRED_KEY } from "@/lib/session";
+import { redirectToLoginAfterUnauthorized } from "@/lib/unauthorized";
 
 // Django API
 const API_URL = (
@@ -112,6 +113,10 @@ async function apiRequest<T>(
   }
 
   if (!response.ok) {
+    if (response.status === 401) {
+      await redirectToLoginAfterUnauthorized();
+    }
+
     throw new Error(getApiError(data, response.status));
   }
 
