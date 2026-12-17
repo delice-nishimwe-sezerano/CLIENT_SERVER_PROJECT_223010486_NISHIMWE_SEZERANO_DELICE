@@ -13,6 +13,7 @@ type Room = {
   name: string;
   capacity: number;
   hourly_rate: number;
+  image_url: string;
 };
 
 type Page = {
@@ -54,6 +55,7 @@ export default function RoomsPage() {
   const [roomName, setRoomName] = useState("");
   const [capacity, setCapacity] = useState("10");
   const [hourlyRate, setHourlyRate] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
 
   // =====================================
   // LOAD ROOMS
@@ -134,6 +136,7 @@ export default function RoomsPage() {
     setRoomName("");
     setCapacity("10");
     setHourlyRate("");
+    setImageUrl("");
     setError("");
     setSuccess("");
     setShowForm(true);
@@ -148,6 +151,7 @@ export default function RoomsPage() {
     setRoomName(room.name);
     setCapacity(String(room.capacity));
     setHourlyRate(String(room.hourly_rate));
+    setImageUrl(room.image_url);
     setError("");
     setSuccess("");
     setShowForm(true);
@@ -163,6 +167,7 @@ export default function RoomsPage() {
     setRoomName("");
     setCapacity("10");
     setHourlyRate("");
+    setImageUrl("");
     setError("");
   }
 
@@ -179,6 +184,7 @@ export default function RoomsPage() {
     const cleanName = roomName.trim();
     const roomCapacity = Number(capacity);
     const roomHourlyRate = Number(hourlyRate);
+    const roomImageUrl = imageUrl.trim();
 
     if (!cleanName) {
       setError("Please enter a room name.");
@@ -195,6 +201,11 @@ export default function RoomsPage() {
       return;
     }
 
+    if (roomImageUrl && !roomImageUrl.toLowerCase().startsWith("https://")) {
+      setError("Room photo URLs must use HTTPS.");
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -202,6 +213,7 @@ export default function RoomsPage() {
         name: cleanName,
         capacity: roomCapacity,
         hourly_rate: roomHourlyRate,
+        image_url: roomImageUrl,
       };
 
       if (editingRoom) {
@@ -459,6 +471,22 @@ export default function RoomsPage() {
                     onChange={(e) => setHourlyRate(e.target.value)}
                     className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
                   />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="mb-2 block text-sm font-semibold text-slate-700">
+                    Room Photo URL (optional)
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="https://example.com/room-photo.jpg"
+                    value={imageUrl}
+                    onChange={(e) => setImageUrl(e.target.value)}
+                    className="w-full rounded-xl border border-[#d8cbbb] p-3 outline-none focus:border-[#a4744f] focus:ring-4 focus:ring-[#a4744f]/10"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Use a public HTTPS image link. The Gallery uses a default photo if this is empty.
+                  </p>
                 </div>
 
               </div>

@@ -21,6 +21,7 @@ export default function Nav({
   return (
     <nav className="mb-7 flex flex-wrap items-center gap-2 rounded-2xl border border-[#e7ddd4] bg-white px-4 py-3 shadow-[0_8px_30px_rgba(74,45,32,0.07)]">
       <Link href="/rooms" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#6f4e3d] hover:bg-[#f4ede7] hover:text-[#4a3023]">Rooms</Link>
+      <Link href="/gallery" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#6f4e3d] hover:bg-[#f4ede7] hover:text-[#4a3023]">Gallery</Link>
       <Link href="/bookings" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#6f4e3d] hover:bg-[#f4ede7] hover:text-[#4a3023]">My bookings</Link>
       <Link href="/calendar" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#6f4e3d] hover:bg-[#f4ede7] hover:text-[#4a3023]">Calendar</Link>
       {isAdmin && <Link href="/staff" className="rounded-lg px-3 py-2 text-sm font-semibold text-[#6f4e3d] hover:bg-[#f4ede7] hover:text-[#4a3023]">Admin</Link>}

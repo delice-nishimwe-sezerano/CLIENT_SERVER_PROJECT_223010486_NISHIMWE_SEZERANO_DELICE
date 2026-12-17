@@ -205,19 +205,27 @@ class BookingAPITests(TestCase):
             "name": "Admin Room",
             "capacity": 6,
             "hourly_rate": 12000,
+            "image_url": "https://images.example.com/meeting-room.jpg",
         }
         created = admin.post("/api/rooms/", body, format="json")
         self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(created.data["image_url"], body["image_url"])
 
         room_id = created.data["id"]
         updated = admin.patch(
             f"/api/rooms/{room_id}/",
-            {"name": "Updated Admin Room", "capacity": 8, "hourly_rate": 15000},
+            {
+                "name": "Updated Admin Room",
+                "capacity": 8,
+                "hourly_rate": 15000,
+                "image_url": "",
+            },
             format="json",
         )
         self.assertEqual(updated.status_code, status.HTTP_200_OK)
         self.assertEqual(updated.data["name"], "Updated Admin Room")
         self.assertEqual(updated.data["hourly_rate"], 15000)
+        self.assertEqual(updated.data["image_url"], "")
 
         deleted = admin.delete(f"/api/rooms/{room_id}/")
         self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
@@ -233,6 +241,21 @@ class BookingAPITests(TestCase):
         admin, _ = make_client('admin')
         body["hourly_rate"] = 9000
         self.assertEqual(admin.post("/api/rooms/", body, format="json").status_code, 201)
+
+    def test_room_photo_url_must_use_https(self):
+        admin, _ = make_client('admin')
+        response = admin.post(
+            "/api/rooms/",
+            {
+                "name": "Insecure Photo Room",
+                "capacity": 6,
+                "hourly_rate": 9000,
+                "image_url": "http://images.example.com/meeting-room.jpg",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("image_url", response.data)
 
     def test_user_sees_only_own_bookings_and_admin_sees_all(self):
         own_booking = self.make_booking(user_id=self.user.id)

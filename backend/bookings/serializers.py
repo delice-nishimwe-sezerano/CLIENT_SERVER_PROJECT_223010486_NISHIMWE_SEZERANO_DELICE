@@ -13,12 +13,19 @@ class RoomSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Room
-        fields = ['id', 'name', 'capacity', 'hourly_rate']
+        fields = ['id', 'name', 'capacity', 'hourly_rate', 'image_url']
 
     def validate_capacity(self, value):
         if value < 1:
             raise serializers.ValidationError(
                 "Room capacity must be at least 1."
+            )
+        return value
+
+    def validate_image_url(self, value):
+        if value and not value.lower().startswith('https://'):
+            raise serializers.ValidationError(
+                'Room photo URLs must use HTTPS.'
             )
         return value
 

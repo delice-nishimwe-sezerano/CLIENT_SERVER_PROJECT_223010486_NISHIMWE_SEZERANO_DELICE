@@ -17,6 +17,7 @@ type Room = {
   name: string;
   capacity: number;
   hourly_rate: number;
+  image_url: string;
 };
 
 type Booking = {
@@ -188,6 +189,7 @@ export default function StaffPage() {
   const [roomName, setRoomName] = useState("");
   const [roomCapacity, setRoomCapacity] = useState("10");
   const [roomHourlyRate, setRoomHourlyRate] = useState("");
+  const [roomImageUrl, setRoomImageUrl] = useState("");
   const [roomSaving, setRoomSaving] = useState(false);
   const [paymentInstructions, setPaymentInstructions] = useState("");
   const [settingsSaving, setSettingsSaving] = useState(false);
@@ -334,6 +336,7 @@ export default function StaffPage() {
     setRoomName("");
     setRoomCapacity("10");
     setRoomHourlyRate("");
+    setRoomImageUrl("");
     setPageError("");
     setShowRoomForm(true);
   }
@@ -343,6 +346,7 @@ export default function StaffPage() {
     setRoomName(room.name);
     setRoomCapacity(String(room.capacity));
     setRoomHourlyRate(String(room.hourly_rate));
+    setRoomImageUrl(room.image_url);
     setPageError("");
     setShowRoomForm(true);
   }
@@ -354,15 +358,19 @@ export default function StaffPage() {
 
     const capacity = Number(roomCapacity);
     const hourlyRate = Number(roomHourlyRate);
+    const imageUrl = roomImageUrl.trim();
 
     if (
       !roomName.trim() ||
       !Number.isInteger(capacity) ||
       capacity < 1 ||
       !Number.isSafeInteger(hourlyRate) ||
-      hourlyRate < 1
+      hourlyRate < 1 ||
+      (imageUrl && !imageUrl.toLowerCase().startsWith("https://"))
     ) {
-      setPageError("Enter a valid room name, capacity, and hourly price in RWF.");
+      setPageError(
+        "Enter a valid room name, capacity, and hourly price in RWF. Room photo URLs must use HTTPS."
+      );
       return;
     }
 
@@ -375,6 +383,7 @@ export default function StaffPage() {
         name: roomName.trim(),
         capacity,
         hourly_rate: hourlyRate,
+        image_url: imageUrl,
       };
 
       if (editingRoom) {
@@ -924,6 +933,22 @@ export default function StaffPage() {
                       onChange={(e) => setRoomHourlyRate(e.target.value)}
                       className="w-full rounded-lg border border-slate-300 p-3"
                     />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="mb-2 block text-sm font-semibold">
+                      Room Photo URL (optional)
+                    </label>
+                    <input
+                      type="url"
+                      value={roomImageUrl}
+                      onChange={(e) => setRoomImageUrl(e.target.value)}
+                      placeholder="https://example.com/room-photo.jpg"
+                      className="w-full rounded-lg border border-slate-300 p-3 outline-none focus:border-blue-500"
+                    />
+                    <p className="mt-1 text-xs text-slate-500">
+                      Use a public HTTPS image link. The Gallery uses a default photo if this is empty.
+                    </p>
                   </div>
 
                   <div className="flex gap-3 sm:col-span-2">

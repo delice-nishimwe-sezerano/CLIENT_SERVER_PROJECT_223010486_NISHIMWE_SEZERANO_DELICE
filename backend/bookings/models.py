@@ -15,6 +15,8 @@ class Room(models.Model):
 
     hourly_rate = models.PositiveBigIntegerField(default=0)
 
+    image_url = models.URLField(max_length=1000, blank=True, default='')
+
     class Meta:
         db_table = 'rooms'
         ordering = ['name']

@@ -28,8 +28,11 @@ the backend environment.
   administrator changes, set `ADMIN_EMAIL` in the backend environment and
   update the matching email check in `frontend/lib/useAuth.ts`.
 - Only the administrator can add, edit, or delete rooms, set each room's hourly
-  price in whole RWF, change payment instructions, and review payment reports.
-  The admin dashboard is available at `/staff` after signing in.
+  price in whole RWF, add an optional public HTTPS room photo URL, change
+  payment instructions, and review payment reports. Users can browse room
+  photos, capacity, and hourly rates in the `/gallery` page after signing in.
+  Rooms without a photo URL use the default meeting-room image. The admin
+  dashboard is available at `/staff` after signing in.
 - A booking's total is the room's hourly rate multiplied by its duration,
   rounded to the nearest whole RWF. The user sees the amount and payment
   deadline. Payment is manual: users submit a transaction reference and the
