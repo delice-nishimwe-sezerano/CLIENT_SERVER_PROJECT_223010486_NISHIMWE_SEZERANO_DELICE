@@ -60,9 +60,11 @@ the backend environment.
    project's publishable/anon key, and replace `SECRET_KEY` with a randomly
    generated value.
 4. In Supabase **Authentication > Providers > Email**, enable email
-   confirmations. Add the frontend callback URL ending in `/reset-password`
-   to **Authentication > URL Configuration > Redirect URLs** for both local
-   development and production. Keep the Supabase SMTP/email delivery settings
+   confirmations. Add the frontend callback URLs ending in `/login` and
+   `/reset-password` to **Authentication > URL Configuration > Redirect URLs**
+   for both local development and production. Email confirmation redirects to
+   `/login?confirmed=success`, while password recovery uses `/reset-password`.
+   Keep the Supabase SMTP/email delivery settings
    configured so confirmation and reset messages can reach users.
 5. Install dependencies, apply Django migrations, and start the API:
 

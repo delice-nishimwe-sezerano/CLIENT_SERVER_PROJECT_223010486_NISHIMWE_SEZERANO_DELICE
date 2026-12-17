@@ -1,7 +1,7 @@
 
 "use client";
 
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -22,6 +22,7 @@ function LoginContent() {
   const searchParams = useSearchParams();
   const sessionExpired = searchParams.get("reason") === "idle";
   const passwordReset = searchParams.get("reset") === "success";
+  const emailConfirmed = searchParams.get("confirmed") === "success";
 
   // Login states
   const [email, setEmail] = useState("");
@@ -39,7 +40,25 @@ function LoginContent() {
   const [signupLoading, setSignupLoading] = useState(false);
 
   // Message after successful registration
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(
+    emailConfirmed
+      ? "Email confirmed successfully. Please log in with your password."
+      : ""
+  );
+
+  useEffect(() => {
+    if (!emailConfirmed) return;
+
+    supabase.auth.signOut({ scope: "local" }).catch(() => {
+      // The login page remains usable even if a stale local session cannot be cleared.
+    });
+
+    window.history.replaceState(
+      null,
+      "",
+      "/login"
+    );
+  }, [emailConfirmed]);
 
   // =========================
   // LOGIN FUNCTION
@@ -130,6 +149,7 @@ function LoginContent() {
           data: {
             full_name: fullName.trim(),
           },
+          emailRedirectTo: `${window.location.origin}/login?confirmed=success`,
         },
       });
 
