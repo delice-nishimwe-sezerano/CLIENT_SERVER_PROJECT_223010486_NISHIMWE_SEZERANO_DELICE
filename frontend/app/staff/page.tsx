@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { SESSION_EXPIRED_KEY } from "@/lib/session";
 import { redirectToLoginAfterUnauthorized } from "@/lib/unauthorized";
+import { fetchWithSessionRefresh } from "@/lib/api";
 
 // Django API
 const API_URL = (
@@ -91,16 +92,15 @@ async function apiRequest<T>(
 ): Promise<T> {
   const hasBody = options.body !== undefined;
 
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  const response = await fetchWithSessionRefresh(`${API_URL}${endpoint}`, {
     method: options.method || "GET",
     headers: {
       Accept: "application/json",
-      Authorization: `Bearer ${token}`,
       ...(hasBody ? { "Content-Type": "application/json" } : {}),
     },
     ...(hasBody ? { body: JSON.stringify(options.body) } : {}),
     cache: "no-store",
-  });
+  }, token);
 
   const text = await response.text();
 

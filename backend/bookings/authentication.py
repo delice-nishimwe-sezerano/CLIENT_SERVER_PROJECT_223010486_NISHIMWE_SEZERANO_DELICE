@@ -1,6 +1,6 @@
 import json
 from functools import lru_cache
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID
 
@@ -8,7 +8,15 @@ import jwt
 from jwt import PyJWKClient
 from django.conf import settings
 from rest_framework.authentication import BaseAuthentication, get_authorization_header
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import APIException, AuthenticationFailed
+
+
+class SupabaseUserLookupUnavailable(APIException):
+    status_code = 503
+    default_detail = (
+        'Email verification is temporarily unavailable. Please try again.'
+    )
+    default_code = 'email_verification_unavailable'
 
 
 class SupabaseUser:
@@ -29,7 +37,7 @@ def _jwks_client():
 def _require_confirmed_email(token, email):
     api_key = settings.SUPABASE_ANON_KEY
     if not api_key:
-        raise AuthenticationFailed(
+        raise SupabaseUserLookupUnavailable(
             'Email verification is not configured on the server.'
         )
 
@@ -44,10 +52,14 @@ def _require_confirmed_email(token, email):
     try:
         with urlopen(request, timeout=5) as response:
             user = json.loads(response.read())
+    except HTTPError as error:
+        if error.code in (401, 403):
+            raise AuthenticationFailed(
+                'Invalid or expired token.'
+            ) from error
+        raise SupabaseUserLookupUnavailable() from error
     except (OSError, URLError, ValueError) as error:
-        raise AuthenticationFailed(
-            'Could not verify the email address. Please try again.'
-        ) from error
+        raise SupabaseUserLookupUnavailable() from error
 
     confirmed_email = user.get('email') if isinstance(user, dict) else None
     if (
@@ -79,6 +91,8 @@ class SupabaseJWTAuthentication(BaseAuthentication):
                 issuer=f'{settings.SUPABASE_URL}/auth/v1',
             )
             user_id = UUID(payload['sub'])
+        except jwt.PyJWKClientConnectionError as error:
+            raise SupabaseUserLookupUnavailable() from error
         except (jwt.PyJWTError, KeyError, ValueError):
             raise AuthenticationFailed('Invalid or expired token.')
 

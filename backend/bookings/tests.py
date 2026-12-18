@@ -1,12 +1,14 @@
 from datetime import datetime, timedelta, timezone as dt_tz
 from types import SimpleNamespace
-from uuid import uuid4
 from unittest.mock import MagicMock, patch
+from urllib.error import URLError
+from uuid import uuid4
 
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from jwt.exceptions import PyJWKClientConnectionError
 from rest_framework import status
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import APIException, AuthenticationFailed
 from rest_framework.test import APIClient, APIRequestFactory
 
 from .authentication import (
@@ -42,6 +44,24 @@ class BookingAPITests(TestCase):
             "end_time": self.end.isoformat(),
             "attendees": 5,
         }
+
+    @patch("bookings.authentication._jwks_client")
+    def test_jwks_connection_failure_does_not_invalidate_session(
+        self,
+        jwks_client,
+    ):
+        jwks_client.return_value.get_signing_key_from_jwt.side_effect = (
+            PyJWKClientConnectionError("temporary network failure")
+        )
+        request = APIRequestFactory().get(
+            "/api/me/",
+            HTTP_AUTHORIZATION="Bearer signed-test-token",
+        )
+
+        with self.assertRaises(APIException) as raised:
+            SupabaseJWTAuthentication().authenticate(request)
+
+        self.assertEqual(raised.exception.status_code, 503)
 
     def make_booking(self, user_id=None):
         return Booking.objects.create(
@@ -122,6 +142,26 @@ class BookingAPITests(TestCase):
             "Please verify your email address before signing in.",
         ):
             _require_confirmed_email("user-access-token", "user@example.com")
+
+    @override_settings(
+        SUPABASE_URL="https://project.supabase.co",
+        SUPABASE_ANON_KEY="publishable-key",
+    )
+    @patch("bookings.authentication.urlopen")
+    def test_supabase_lookup_failure_does_not_invalidate_session(self, open_url):
+        open_url.side_effect = URLError("temporary network failure")
+
+        with self.assertRaises(APIException) as raised:
+            _require_confirmed_email("user-access-token", "user@example.com")
+
+        self.assertEqual(raised.exception.status_code, 503)
+
+    @override_settings(SUPABASE_ANON_KEY="")
+    def test_missing_supabase_key_is_not_reported_as_invalid_user(self):
+        with self.assertRaises(APIException) as raised:
+            _require_confirmed_email("user-access-token", "user@example.com")
+
+        self.assertEqual(raised.exception.status_code, 503)
 
     # success
     def test_successful_booking_uses_token_user(self):

@@ -24,6 +24,7 @@ function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const sessionExpired = searchParams.get("reason") === "idle";
+  const sessionUnverified = searchParams.get("reason") === "session";
   const passwordReset = searchParams.get("reset") === "success";
   const emailConfirmed = searchParams.get("confirmed") === "success";
 
@@ -288,6 +289,14 @@ function LoginContent() {
                 <p className="mt-1">
                   You were signed out after {SESSION_IDLE_TIMEOUT_MINUTES} minutes
                   of inactivity. Please log in again.
+                </p>
+              </div>
+            )}
+            {sessionUnverified && (
+              <div role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                <p className="font-semibold">Please sign in again</p>
+                <p className="mt-1">
+                  Your session could not be verified. Please log in again.
                 </p>
               </div>
             )}
