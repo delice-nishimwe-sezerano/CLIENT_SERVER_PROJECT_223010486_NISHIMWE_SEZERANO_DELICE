@@ -7,7 +7,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { hasConfirmedEmail, isAdminEmail } from "@/lib/auth-constants";
 import { supabase } from "@/lib/supabase";
-import { SESSION_EXPIRED_KEY } from "@/lib/session";
+import {
+  SESSION_EXPIRED_KEY,
+  SESSION_IDLE_TIMEOUT_MINUTES,
+} from "@/lib/session";
 
 export default function LoginPage() {
   return (
@@ -283,7 +286,8 @@ function LoginContent() {
               <div role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                 <p className="font-semibold">Session expired</p>
                 <p className="mt-1">
-                  You were signed out after one minute of inactivity. Please log in again.
+                  You were signed out after {SESSION_IDLE_TIMEOUT_MINUTES} minutes
+                  of inactivity. Please log in again.
                 </p>
               </div>
             )}

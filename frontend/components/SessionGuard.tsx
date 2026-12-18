@@ -3,9 +3,12 @@
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { LAST_ACTIVITY_KEY, SESSION_EXPIRED_KEY } from "@/lib/session";
+import {
+  LAST_ACTIVITY_KEY,
+  SESSION_EXPIRED_KEY,
+  SESSION_IDLE_TIMEOUT_MS,
+} from "@/lib/session";
 
-const IDLE_TIMEOUT_MS = 60_000;
 const ACTIVITY_EVENTS = [
   "pointerdown",
   "pointermove",
@@ -33,7 +36,7 @@ export default function SessionGuard({ children }: { children: ReactNode }) {
 
     function scheduleIdleTimeout() {
       clearIdleTimeout();
-      const remaining = IDLE_TIMEOUT_MS - (Date.now() - lastActivity);
+      const remaining = SESSION_IDLE_TIMEOUT_MS - (Date.now() - lastActivity);
       timeout = setTimeout(() => {
         void expireSession();
       }, Math.max(remaining, 0));
@@ -80,7 +83,7 @@ export default function SessionGuard({ children }: { children: ReactNode }) {
         lastActivity = Date.now();
       }
 
-      if (Date.now() - lastActivity >= IDLE_TIMEOUT_MS) {
+      if (Date.now() - lastActivity >= SESSION_IDLE_TIMEOUT_MS) {
         void expireSession();
         return;
       }
@@ -91,7 +94,7 @@ export default function SessionGuard({ children }: { children: ReactNode }) {
 
     function recordActivity() {
       if (!authenticated || expired) return;
-      if (Date.now() - lastActivity >= IDLE_TIMEOUT_MS) {
+      if (Date.now() - lastActivity >= SESSION_IDLE_TIMEOUT_MS) {
         void expireSession();
         return;
       }
